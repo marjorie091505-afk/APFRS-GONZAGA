@@ -24,11 +24,12 @@ export default function BookingEdit({ booking, flights }: EditBookingProps) {
         full_name: booking.passenger?.full_name ?? '',
         flight_id: String(booking.flight_id),
         passenger_seat_id: String(booking.passenger_seat_id ?? ''),
-        baggage_fee: String(booking.baggage_fee),
+        baggage_kg: (Number(booking.baggage_fee) / 500).toFixed(2),
     });
     const selectedFlight = flights.find((flight) => String(flight.id) === data.flight_id);
     const seats = (selectedFlight?.passenger_seats ?? []).filter((seat) => seat.is_available || seat.id === booking.passenger_seat_id);
-    const total = Number(selectedFlight?.base_fare ?? 0) + Number(data.baggage_fee || 0);
+    const baggageFee = Number(data.baggage_kg || 0) * 500;
+    const total = Number(selectedFlight?.base_fare ?? 0) + baggageFee;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -136,16 +137,23 @@ export default function BookingEdit({ booking, flights }: EditBookingProps) {
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid gap-2 sm:max-w-xs">
-                                <Label htmlFor="baggage_fee">Baggage fee (PHP)</Label>
+                                <Label htmlFor="baggage_kg">Baggage weight (kg)</Label>
                                 <Input
-                                    id="baggage_fee"
+                                    id="baggage_kg"
                                     type="number"
                                     min="0"
+                                    max="99"
                                     step="0.01"
-                                    value={data.baggage_fee}
-                                    onChange={(event) => setData('baggage_fee', event.target.value)}
+                                    inputMode="decimal"
+                                    placeholder="e.g. 1.25"
+                                    value={data.baggage_kg}
+                                    onChange={(event) => {
+                                        const value = event.target.value;
+                                        setData('baggage_kg', Number(value) > 99 ? '99' : value);
+                                    }}
                                 />
-                                <InputError message={errors.baggage_fee} />
+                                <p className="text-muted-foreground text-sm">Maximum 99 kg · ₱500 per kilogram</p>
+                                <InputError message={errors.baggage_kg} />
                             </div>
                             <div className="flex items-center justify-between border-t pt-4 text-lg font-semibold">
                                 <span>Total paid</span>

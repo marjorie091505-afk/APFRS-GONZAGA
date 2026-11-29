@@ -52,8 +52,8 @@
         </div>
 
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Base Fare (₱)</label>
-            <input type="number" name="base_fare" value="{{ old('base_fare') }}" step="0.01" class="w-full border border-gray-300 rounded-md px-3 py-2" required>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Fixed Base Fare (₱)</label>
+            <input type="number" id="base_fare" name="base_fare" value="{{ old('base_fare') }}" step="0.01" class="w-full border border-gray-300 rounded-md px-3 py-2" readonly required>
             @error('base_fare') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
         </div>
 
@@ -68,6 +68,13 @@
     document.addEventListener('DOMContentLoaded', function () {
         const origin = document.getElementById('origin-airport');
         const destination = document.getElementById('destination-airport');
+        const baseFare = document.getElementById('base_fare');
+        const fixedDestinationFares = {
+            CEB: 3826,
+            MNL: 4974,
+            TAG: 5484,
+            PPS: 5548,
+        };
 
         if (!origin || !destination) return;
 
@@ -82,7 +89,10 @@
         }
 
         origin.addEventListener('change', syncAirportChoices);
-        destination.addEventListener('change', syncAirportChoices);
+        destination.addEventListener('change', function () {
+            syncAirportChoices();
+            baseFare.value = fixedDestinationFares[destination.value] || '';
+        });
         syncAirportChoices();
     });
 </script>

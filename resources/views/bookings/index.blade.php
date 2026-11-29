@@ -45,7 +45,7 @@
             <!-- Get flight number from the flight relationship -->
             <td class="p-3">{{ $booking->flight->flight_number ?? 'N/A' }}</td>
             
-            <td class="p-3">{{ $booking->seat_class }}</td>
+            <td class="p-3">{{ $booking->seat?->seat_class ?? 'N/A' }}</td>
             <td class="p-3 font-bold text-green-600">₱{{ number_format($booking->total_paid, 2) }}</td>
             @if(auth()->user()->is_admin)
                 <td class="p-3">

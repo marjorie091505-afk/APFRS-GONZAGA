@@ -12,6 +12,18 @@ use InvalidArgumentException;
 
 class BookingService
 {
+    private const BAGGAGE_RATE_PER_KG = 500;
+
+    private function baggageFee(array $data): float
+    {
+        if (array_key_exists('baggage_kg', $data)) {
+            $weight = (float) $data['baggage_kg'];
+            return round($weight * self::BAGGAGE_RATE_PER_KG, 2);
+        }
+
+        return round((float) ($data['baggage_fee'] ?? 0), 2);
+    }
+
     public function createBooking(array $data, ?int $userId = null): Booking
     {
         return DB::transaction(function () use ($data, $userId) {
@@ -45,7 +57,7 @@ class BookingService
             }
 
             $baseFare = round((float) $flight->base_fare, 2);
-            $baggageFee = round((float) ($data['baggage_fee'] ?? 0), 2);
+            $baggageFee = $this->baggageFee($data);
 
             $seat->update(['is_available' => false]);
 
@@ -55,7 +67,6 @@ class BookingService
                 'user_id' => $userId,
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $seat->id,
-                'seat_class' => $seat->seat_class,
                 'baggage_fee' => $baggageFee,
                 'total_paid' => round($baseFare + $baggageFee, 2),
             ]);
@@ -132,11 +143,10 @@ class BookingService
                 'full_name' => strip_tags(trim($data['full_name'])),
             ]);
 
-            $baggageFee = round((float) ($data['baggage_fee'] ?? 0), 2);
+            $baggageFee = $this->baggageFee($data);
             $booking->update([
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $newSeat->id,
-                'seat_class' => $newSeat->seat_class,
                 'baggage_fee' => $baggageFee,
                 'total_paid' => round((float) $flight->base_fare + $baggageFee, 2),
             ]);

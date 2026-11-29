@@ -109,7 +109,6 @@ class DashboardTest extends TestCase
             'passenger_id' => $passenger->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => PassengerSeat::where('seat_number', '1B')->value('id'),
-            'seat_class' => 'economy',
             'baggage_fee' => 500,
             'total_paid' => 3000,
         ]);
@@ -159,7 +158,6 @@ class DashboardTest extends TestCase
             'user_id' => $user->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'seat_class' => 'economy',
             'baggage_fee' => 0,
             'total_paid' => 2500,
         ]);
@@ -169,7 +167,6 @@ class DashboardTest extends TestCase
             'user_id' => $otherUser->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => null,
-            'seat_class' => 'economy',
             'baggage_fee' => 0,
             'total_paid' => 2500,
         ]);
@@ -186,7 +183,6 @@ class DashboardTest extends TestCase
             'user_id' => $user->id,
             'flight_id' => $pastFlight->id,
             'passenger_seat_id' => null,
-            'seat_class' => 'economy',
             'baggage_fee' => 0,
             'total_paid' => 2500,
         ]);

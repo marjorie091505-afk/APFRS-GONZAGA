@@ -84,6 +84,33 @@ class FlightSeatGenerationTest extends TestCase
         $this->assertDatabaseCount('flights', 0);
     }
 
+    public function test_flight_creation_uses_selected_airports_and_uppercases_their_codes(): void
+    {
+        foreach ([
+            ['code' => 'MNL', 'name' => 'Manila Airport', 'city' => 'Manila'],
+            ['code' => 'CEB', 'name' => 'Cebu Airport', 'city' => 'Cebu'],
+            ['code' => 'DVO', 'name' => 'Davao Airport', 'city' => 'Davao'],
+        ] as $airport) {
+            Airport::create($airport + ['country' => 'Philippines']);
+        }
+
+        $this->actingAs(User::factory()->create(['is_admin' => true]))
+            ->post('/flights', [
+                'flight_number' => 'ga202',
+                'origin_airport_id' => 'ceb',
+                'destination_airport_id' => 'dvo',
+                'departure_time' => now()->addDay()->format('Y-m-d\TH:i'),
+                'base_fare' => 2500,
+            ])
+            ->assertRedirect('/flights');
+
+        $this->assertDatabaseHas('flights', [
+            'flight_number' => 'GA202',
+            'origin_airport_id' => 'CEB',
+            'destination_airport_id' => 'DVO',
+        ]);
+    }
+
     public function test_command_generates_seats_only_for_flights_without_seat_records(): void
     {
         Airport::create([

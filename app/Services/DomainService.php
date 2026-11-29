@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Airport;
 use App\Models\Flight;
 use App\Models\PassengerSeat;
 use Illuminate\Support\Facades\DB;
@@ -12,17 +11,6 @@ class DomainService
     public function createFlight(array $data): Flight
     {
         return DB::transaction(function () use ($data) {
-            if (Airport::count() === 0) {
-                Airport::create(['code' => 'MNL', 'name' => 'Ninoy Aquino', 'city' => 'Manila', 'country' => 'Philippines']);
-                Airport::create(['code' => 'CEB', 'name' => 'Mactan Cebu', 'city' => 'Cebu', 'country' => 'Philippines']);
-            } // ANO NI?
-
-            $firstAirport = Airport::first();
-            $secondAirport = Airport::skip(1)->first() ?? $firstAirport; // WHY U SKIP THE FIRST 1?
-
-            $data['origin_airport_id'] = $firstAirport->id;
-            $data['destination_airport_id'] = $secondAirport->id;
-
             $clean = $this->sanitizeFlightData($data);
             $flight = Flight::create($clean);
             $this->ensureSeatsForFlight($flight);
@@ -44,10 +32,9 @@ class DomainService
     {
         return [
             'flight_number'          => strtoupper(trim($data['flight_number'])),
-            'origin_airport_id'      => $data['origin_airport_id'],
-            'destination_airport_id' => $data['destination_airport_id'],
+            'origin_airport_id'      => strtoupper(trim($data['origin_airport_id'])),
+            'destination_airport_id' => strtoupper(trim($data['destination_airport_id'])),
             'departure_time'         => $data['departure_time'],
-            'arrival_time'           => $data['arrival_time'],
             'base_fare'              => round((float) $data['base_fare'], 2),
         ];
     }

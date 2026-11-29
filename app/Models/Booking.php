@@ -16,10 +16,17 @@ class Booking extends Model
         'user_id',
         'flight_id',
         'passenger_seat_id',
-        'seat_class',
         'baggage_fee',
         'total_paid',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'baggage_fee' => 'decimal:2',
+            'total_paid' => 'decimal:2',
+        ];
+    }
 
     // Add these two relationships:
     public function passenger(): BelongsTo

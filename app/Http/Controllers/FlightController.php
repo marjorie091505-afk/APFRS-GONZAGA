@@ -9,7 +9,6 @@ use App\Http\Requests\StoreFlightRequest;
 use App\Services\DomainService;
 use Database\Seeders\AirportSeeder;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -77,17 +76,7 @@ class FlightController extends Controller
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated) {
-            $flight = Flight::create([
-                'flight_number' => $validated['flight_number'],
-                'origin_airport_id' => $validated['origin_airport_id'],
-                'destination_airport_id' => $validated['destination_airport_id'],
-                'departure_time' => $validated['departure_time'],
-                'base_fare' => $validated['base_fare'],
-            ]);
-
-            $this->service->ensureSeatsForFlight($flight);
-        });
+        $this->service->createFlight($validated);
 
         return redirect()->route('flights.index')->with('success', 'Flight created successfully!');
     }

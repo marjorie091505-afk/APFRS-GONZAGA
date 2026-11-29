@@ -28,6 +28,7 @@ class UpdateBookingRequest extends FormRequest
             'full_name'         => ['required', 'string', 'max:150'],
             'flight_id'         => ['required', 'integer', 'exists:flights,id'],
             'passenger_seat_id' => ['required', 'integer', 'exists:passenger_seats,id'],
+            'baggage_kg'        => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99'],
             'baggage_fee'       => ['nullable', 'numeric', 'min:0'],
         ];
     }

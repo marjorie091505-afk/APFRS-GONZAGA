@@ -23,31 +23,35 @@ const dateTime = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle
 const destinations = [
     {
         city: 'Cebu City',
+        airportCode: 'CEB',
         duration: '0h 55m, direct',
         dates: 'Sun 12/6 · Sat 12/12',
         price: '₱3,826',
-        image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=85',
+        image: '/images/cebu.jpg',
     },
     {
         city: 'Manila',
+        airportCode: 'MNL',
         duration: '1h 25m, direct',
         dates: 'Tue 12/1 · Sat 12/5',
         price: '₱4,974',
-        image: 'https://images.unsplash.com/photo-1528127269322-539801943592?auto=format&fit=crop&w=900&q=85',
+        image: '/images/manila.jpg',
     },
     {
         city: 'Panglao',
+        airportCode: 'TAG',
         duration: '1h 5m, direct',
         dates: 'Mon 12/7 · Fri 12/11',
         price: '₱5,484',
-        image: 'https://images.unsplash.com/photo-1547471080-7cc2caa47102?auto=format&fit=crop&w=900&q=85',
+        image: '/images/panglao.jpg',
     },
     {
         city: 'Puerto Princesa',
+        airportCode: 'PPS',
         duration: '1h 10m, direct',
         dates: 'Thu 12/10 · Mon 12/14',
         price: '₱5,548',
-        image: 'https://images.unsplash.com/photo-1518509562904-e7ef99cdcc86?auto=format&fit=crop&w=900&q=85',
+        image: '/images/puerto-princesa.jpg',
     },
 ];
 
@@ -67,7 +71,7 @@ export default function Dashboard() {
                             {visibleDestinations.map((destination) => (
                                 <Link
                                     key={destination.city}
-                                    href={`${route('flights.index')}?search=${encodeURIComponent(destination.city)}`}
+                                    href={route('bookings.create', { destination: destination.airportCode })}
                                     className="group overflow-hidden rounded-[28px] border border-slate-200/80 bg-white shadow-[0_12px_28px_rgba(15,23,42,0.12)] transition-transform hover:-translate-y-1 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none"
                                 >
                                     <div className="p-3 pb-0">

@@ -12,22 +12,25 @@ import type { FlightData } from '@/types/airline';
 
 interface BookingFormProps {
     flights: FlightData[];
+    destinationCode?: string | null;
+    destinationCity?: string | null;
 }
 
 const currency = (amount: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number.isFinite(amount) ? amount : 0);
 
-export default function BookingCreate({ flights }: BookingFormProps) {
+export default function BookingCreate({ flights, destinationCode, destinationCity }: BookingFormProps) {
     const { data, setData, post, processing, errors } = useForm({
         passport_number: '',
         full_name: '',
-        flight_id: '',
+        flight_id: destinationCode && flights[0] ? String(flights[0].id) : '',
         passenger_seat_id: '',
-        baggage_fee: '0',
+        baggage_kg: '0',
     });
     const selectedFlight = flights.find((flight) => String(flight.id) === data.flight_id);
     const seats = selectedFlight?.available_seats ?? [];
-    const total = Number(selectedFlight?.base_fare ?? 0) + Number(data.baggage_fee || 0);
+    const baggageFee = Number(data.baggage_kg || 0) * 500;
+    const total = Number(selectedFlight?.base_fare ?? 0) + baggageFee;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -41,13 +44,19 @@ export default function BookingCreate({ flights }: BookingFormProps) {
                 <div>
                     <p className="text-primary text-sm font-semibold">Reservations</p>
                     <h1 className="mt-1 text-3xl font-semibold tracking-tight">Book a flight</h1>
-                    <p className="text-muted-foreground mt-2">Enter passenger details, then choose a scheduled flight and available seat.</p>
+                    <p className="text-muted-foreground mt-2">
+                        Enter passenger details, then choose a scheduled flight{destinationCity ? ` to ${destinationCity}` : ''} and available seat.
+                    </p>
                 </div>
 
                 {flights.length === 0 ? (
                     <Card>
                         <CardContent className="p-8 text-center">
-                            <p className="font-medium">No upcoming flights are available.</p>
+                            <p className="font-medium">
+                                {destinationCity
+                                    ? `No upcoming flights to ${destinationCity} are available.`
+                                    : 'No upcoming flights are available.'}
+                            </p>
                             <p className="text-muted-foreground mt-1 text-sm">Please check back when new schedules are published.</p>
                             <Button asChild variant="outline" className="mt-4">
                                 <Link href={route('flights.index')}>View flight schedule</Link>
@@ -151,16 +160,23 @@ export default function BookingCreate({ flights }: BookingFormProps) {
                             </CardHeader>
                             <CardContent className="space-y-4">
                                 <div className="grid gap-2 sm:max-w-xs">
-                                    <Label htmlFor="baggage_fee">Baggage fee (PHP)</Label>
+                                    <Label htmlFor="baggage_kg">Baggage weight (kg)</Label>
                                     <Input
-                                        id="baggage_fee"
+                                        id="baggage_kg"
                                         type="number"
                                         min="0"
+                                        max="99"
                                         step="0.01"
-                                        value={data.baggage_fee}
-                                        onChange={(event) => setData('baggage_fee', event.target.value)}
+                                        inputMode="decimal"
+                                        placeholder="e.g. 1.25"
+                                        value={data.baggage_kg}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            setData('baggage_kg', Number(value) > 99 ? '99' : value);
+                                        }}
                                     />
-                                    <InputError message={errors.baggage_fee} />
+                                    <p className="text-muted-foreground text-sm">Maximum 99 kg · ₱500 per kilogram</p>
+                                    <InputError message={errors.baggage_kg} />
                                 </div>
                                 <div className="flex items-center justify-between border-t pt-4 text-lg font-semibold">
                                     <span>Total due</span>

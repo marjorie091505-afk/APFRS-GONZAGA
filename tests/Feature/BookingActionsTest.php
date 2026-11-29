@@ -90,7 +90,7 @@ class BookingActionsTest extends TestCase
                 'full_name' => 'Updated Passenger',
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $newSeat->id,
-                'baggage_fee' => 300,
+                'baggage_kg' => 0.6,
                 'total_paid' => 1,
             ])
             ->assertRedirect('/bookings');
@@ -99,7 +99,6 @@ class BookingActionsTest extends TestCase
             'id' => $booking->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $newSeat->id,
-            'seat_class' => 'business',
             'baggage_fee' => 300,
             'total_paid' => 4300,
         ]);
@@ -165,7 +164,6 @@ class BookingActionsTest extends TestCase
             'passenger_id' => $otherPassenger->id,
             'flight_id' => $booking->flight_id,
             'passenger_seat_id' => $occupiedSeat->id,
-            'seat_class' => 'economy',
             'baggage_fee' => 0,
             'total_paid' => 2500,
         ]);
@@ -246,7 +244,6 @@ class BookingActionsTest extends TestCase
             'user_id' => $owner?->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'seat_class' => 'economy',
             'baggage_fee' => 0,
             'total_paid' => 2500,
         ]);

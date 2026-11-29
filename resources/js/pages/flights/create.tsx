@@ -10,6 +10,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AirlineLayout from '@/layouts/airline-layout';
 import type { AirportData } from '@/types/airline';
 
+const fixedDestinationFares: Record<string, number> = {
+    CEB: 3826,
+    MNL: 4974,
+    TAG: 5484,
+    PPS: 5548,
+};
+
 export default function FlightCreate({ airports }: { airports: AirportData[] }) {
     const { data, setData, post, processing, errors } = useForm({
         flight_number: '',
@@ -80,7 +87,10 @@ export default function FlightCreate({ airports }: { airports: AirportData[] }) 
                                     <Label htmlFor="destination_airport_id">Destination airport</Label>
                                     <Select
                                         value={data.destination_airport_id || undefined}
-                                        onValueChange={(value) => setData('destination_airport_id', value)}
+                                        onValueChange={(value) => {
+                                            setData('destination_airport_id', value);
+                                            setData('base_fare', fixedDestinationFares[value] ? String(fixedDestinationFares[value]) : '');
+                                        }}
                                     >
                                         <SelectTrigger id="destination_airport_id">
                                             <SelectValue placeholder="Select destination" />
@@ -112,14 +122,14 @@ export default function FlightCreate({ airports }: { airports: AirportData[] }) 
                                     <InputError message={errors.departure_time} />
                                 </div>
                                 <div className="grid gap-2">
-                                    <Label htmlFor="base_fare">Base fare (PHP)</Label>
+                                    <Label htmlFor="base_fare">Fixed base fare (PHP)</Label>
                                     <Input
                                         id="base_fare"
                                         type="number"
                                         min="0"
                                         step="0.01"
                                         value={data.base_fare}
-                                        onChange={(event) => setData('base_fare', event.target.value)}
+                                        readOnly
                                         required
                                     />
                                     <InputError message={errors.base_fare} />

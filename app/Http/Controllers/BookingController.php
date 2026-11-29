@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreBookingRequest;
 use App\Http\Requests\UpdateBookingRequest;
+use App\Models\Airport;
 use App\Models\Booking;
 use App\Models\Flight;
 use App\Services\BookingService;
@@ -25,7 +26,6 @@ class BookingController extends Controller
                 'bookings.passenger_id',
                 'bookings.flight_id',
                 'bookings.passenger_seat_id',
-                'bookings.seat_class',
                 'bookings.baggage_fee',
                 'bookings.total_paid',
                 'bookings.created_at',
@@ -50,7 +50,15 @@ class BookingController extends Controller
 
     public function create(): Response
     {
-        $flights = Flight::query()
+        $destinationCode = request()->query('destination');
+        $destinationCode = is_string($destinationCode) && $destinationCode !== ''
+            ? strtoupper($destinationCode)
+            : null;
+        $destinationCity = $destinationCode
+            ? Airport::query()->where('code', $destinationCode)->value('city')
+            : null;
+
+        $query = Flight::query()
             ->select(['id', 'flight_number', 'origin_airport_id', 'destination_airport_id', 'departure_time', 'base_fare'])
             ->with([
                 'originAirport:code,name,city,country',
@@ -58,10 +66,17 @@ class BookingController extends Controller
                 'availableSeats:id,flight_id,seat_number,seat_class,is_available',
             ])
             ->where('departure_time', '>=', now())
-            ->orderBy('departure_time')
-            ->get();
+            ->orderBy('departure_time');
 
-        return Inertia::render('bookings/create', compact('flights'));
+        if ($destinationCode !== null) {
+            $query->where('destination_airport_id', $destinationCode);
+        }
+
+        return Inertia::render('bookings/create', [
+            'flights' => $query->get(),
+            'destinationCode' => $destinationCode,
+            'destinationCity' => $destinationCity,
+        ]);
     }
 
     public function store(StoreBookingRequest $request): RedirectResponse

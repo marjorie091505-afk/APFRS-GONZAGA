@@ -97,7 +97,7 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                                                 </div>
                                             </TableCell>
                                             <TableCell>
-                                                {booking.seat?.seat_number ?? 'N/A'} · {booking.seat?.seat_class ?? booking.seat_class}
+                                                {booking.seat?.seat_number ?? 'N/A'} · {booking.seat?.seat_class ?? 'N/A'}
                                             </TableCell>
                                             <TableCell className="text-right font-medium">{currency(booking.total_paid)}</TableCell>
                                             {auth.user.is_admin && (

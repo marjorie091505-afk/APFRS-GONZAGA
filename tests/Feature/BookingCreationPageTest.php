@@ -55,6 +55,38 @@ class BookingCreationPageTest extends TestCase
             );
     }
 
+    public function test_booking_form_filters_flights_by_selected_destination(): void
+    {
+        $this->createAirportPair();
+        Airport::create([
+            'code' => 'DVO',
+            'name' => 'Davao Airport',
+            'city' => 'Davao',
+            'country' => 'Philippines',
+        ]);
+
+        $cebuFlight = $this->createFlight('GA201');
+        Flight::create([
+            'flight_number' => 'GA202',
+            'origin_airport_id' => 'MNL',
+            'destination_airport_id' => 'DVO',
+            'departure_time' => now()->addDay(),
+            'base_fare' => 2500,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get('/bookings/create?destination=CEB')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('bookings/create')
+                ->where('destinationCode', 'CEB')
+                ->where('destinationCity', 'Cebu')
+                ->has('flights', 1)
+                ->where('flights.0.flight_number', $cebuFlight->flight_number)
+                ->where('flights.0.destination_airport_id', 'CEB')
+            );
+    }
+
     public function test_booking_submission_saves_and_reserves_the_selected_seat(): void
     {
         Airport::create([
@@ -92,7 +124,7 @@ class BookingCreationPageTest extends TestCase
                 'full_name' => 'Test Passenger',
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $seat->id,
-                'baggage_fee' => 500,
+                'baggage_kg' => 1.25,
             ])
             ->assertRedirect('/bookings');
 
@@ -100,9 +132,8 @@ class BookingCreationPageTest extends TestCase
             'user_id' => $user->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'seat_class' => 'economy',
-            'baggage_fee' => 500,
-            'total_paid' => 3000,
+            'baggage_fee' => 625,
+            'total_paid' => 3125,
         ]);
         $this->assertDatabaseCount('bookings', 1);
         $this->assertDatabaseHas('passengers', [
@@ -117,6 +148,22 @@ class BookingCreationPageTest extends TestCase
                 ->component('bookings/index')
                 ->where('bookings.data.0.passenger.passport_number', 'P123456')
             );
+    }
+
+    public function test_booking_rejects_baggage_over_99_kg(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA132');
+        $seat = $this->createSeat($flight, '1A');
+
+        $this->actingAs(User::factory()->create())
+            ->post('/bookings', array_replace(
+                $this->bookingData($flight, $seat, 'P132456'),
+                ['baggage_kg' => 99.01]
+            ))
+            ->assertSessionHasErrors('baggage_kg');
+
+        $this->assertDatabaseCount('bookings', 0);
     }
 
     public function test_same_seat_number_can_be_booked_on_different_flights(): void
@@ -231,7 +278,7 @@ class BookingCreationPageTest extends TestCase
             'full_name' => 'Test Passenger',
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'baggage_fee' => 500,
+            'baggage_kg' => 1,
         ];
     }
 }

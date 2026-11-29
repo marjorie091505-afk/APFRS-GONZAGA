@@ -59,11 +59,12 @@
         </div>
 
         <div>
-            <label class="block text-sm font-medium text-gray-700 mb-1">Baggage Fee (₱)</label>
-            <input type="number" name="baggage_fee" step="0.01" min="0"
-                   value="{{ old('baggage_fee', $booking->baggage_fee) }}"
+            <label class="block text-sm font-medium text-gray-700 mb-1">Baggage Weight (kg)</label>
+            <input type="number" name="baggage_kg" step="0.01" min="0" max="99" placeholder="e.g. 1.25"
+                   value="{{ old('baggage_kg', round($booking->baggage_fee / 500, 2)) }}"
                    class="w-full border border-gray-300 rounded-md px-3 py-2">
-            @error('baggage_fee') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
+            <p class="mt-1 text-sm text-gray-500">Maximum 99 kg · ₱500 per kilogram</p>
+            @error('baggage_kg') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
         </div>
 
         <div class="flex gap-3">

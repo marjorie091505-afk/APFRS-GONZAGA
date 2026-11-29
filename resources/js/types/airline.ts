@@ -39,7 +39,6 @@ export interface BookingData {
     passenger_id: number;
     flight_id: number;
     passenger_seat_id: number | null;
-    seat_class: string;
     baggage_fee: number | string;
     total_paid: number | string;
     passenger?: PassengerData | null;

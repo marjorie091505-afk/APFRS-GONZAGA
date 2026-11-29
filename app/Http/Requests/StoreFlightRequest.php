@@ -7,15 +7,25 @@ use Illuminate\Validation\Rule;
 
 class StoreFlightRequest extends FormRequest
 {
+    private const FIXED_DESTINATION_FARES = [
+        'CEB' => 3826,
+        'MNL' => 4974,
+        'TAG' => 5484,
+        'PPS' => 5548,
+    ];
+
     protected function prepareForValidation(): void
     {
+        $destination = is_string($this->input('destination_airport_id'))
+            ? strtoupper(trim($this->input('destination_airport_id')))
+            : $this->input('destination_airport_id');
+
         $this->merge([
             'origin_airport_id' => is_string($this->input('origin_airport_id'))
                 ? strtoupper(trim($this->input('origin_airport_id')))
                 : $this->input('origin_airport_id'),
-            'destination_airport_id' => is_string($this->input('destination_airport_id'))
-                ? strtoupper(trim($this->input('destination_airport_id')))
-                : $this->input('destination_airport_id'),
+            'destination_airport_id' => $destination,
+            'base_fare' => self::FIXED_DESTINATION_FARES[$destination] ?? $this->input('base_fare'),
         ]);
     }
 
