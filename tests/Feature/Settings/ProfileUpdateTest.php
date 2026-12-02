@@ -53,6 +53,22 @@ class ProfileUpdateTest extends TestCase
         $this->assertNull($user->email_verified_at);
     }
 
+    public function test_profile_update_rejects_numbers_and_emoji_in_name()
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->from('/settings/profile')
+            ->patch('/settings/profile', [
+                'name' => '123456😀',
+                'email' => $user->email,
+            ])
+            ->assertSessionHasErrors('name')
+            ->assertRedirect('/settings/profile');
+
+        $this->assertSame($user->name, $user->fresh()->name);
+    }
+
     public function test_email_verification_status_is_unchanged_when_the_email_address_is_unchanged()
     {
         $user = User::factory()->create();

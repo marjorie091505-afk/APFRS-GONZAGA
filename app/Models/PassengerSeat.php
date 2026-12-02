@@ -44,7 +44,8 @@ class PassengerSeat extends Model
                     ->from('bookings as reserved_bookings')
                     ->join('passenger_seats as reserved_seats', 'reserved_seats.id', '=', 'reserved_bookings.passenger_seat_id')
                     ->whereColumn('reserved_bookings.flight_id', 'passenger_seats.flight_id')
-                    ->whereColumn('reserved_seats.seat_number', 'passenger_seats.seat_number');
+                    ->whereColumn('reserved_seats.seat_number', 'passenger_seats.seat_number')
+                    ->whereNull('reserved_bookings.cancelled_at');
             });
     }
 }

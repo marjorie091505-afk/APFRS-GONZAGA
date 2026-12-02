@@ -28,6 +28,7 @@ class BookingController extends Controller
                 'bookings.passenger_seat_id',
                 'bookings.baggage_fee',
                 'bookings.total_paid',
+                'bookings.cancelled_at',
                 'bookings.created_at',
             ])
             ->with([
@@ -39,8 +40,9 @@ class BookingController extends Controller
             ])
             ->latest('bookings.created_at');
 
-        if (! auth()->user()->is_admin) {
-            $query->where('bookings.user_id', auth()->id());
+        $user = $this->authenticatedUser();
+        if (! $user->is_admin) {
+            $query->where('bookings.user_id', $user->getKey());
         }
 
         $bookings = $query->paginate(10);
@@ -82,7 +84,7 @@ class BookingController extends Controller
     public function store(StoreBookingRequest $request): RedirectResponse
     {
         try {
-            $this->service->createBooking($request->validated(), auth()->id());
+            $this->service->createBooking($request->validated(), (int) $this->authenticatedUser()->getKey());
 
             return redirect()->route('bookings.index')
                 ->with('success', 'Reservation confirmed successfully.');
@@ -94,7 +96,8 @@ class BookingController extends Controller
     public function update(UpdateBookingRequest $request, Booking $booking): RedirectResponse
     {
         try {
-            abort_unless(auth()->user()->is_admin, 403);
+            abort_unless($this->authenticatedUser()->is_admin, 403);
+            abort_if($booking->cancelled_at !== null, 409, 'Cancelled reservations cannot be edited.');
             $this->service->updateBooking($booking, $request->validated());
 
             return redirect()->route('bookings.index')
@@ -104,9 +107,25 @@ class BookingController extends Controller
         }
     }
 
+    public function cancel(Booking $booking): RedirectResponse
+    {
+        $user = $this->authenticatedUser();
+        abort_unless($user->is_admin || (int) $booking->user_id === (int) $user->getKey(), 403);
+
+        try {
+            $this->service->cancelBooking($booking);
+        } catch (InvalidArgumentException $e) {
+            return redirect()->route('bookings.index')->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('bookings.index')
+            ->with('success', 'Reservation cancelled. Its transaction remains in your booking history.');
+    }
+
     public function edit(Booking $booking): Response
     {
-        abort_unless(auth()->user()->is_admin, 403);
+        abort_unless($this->authenticatedUser()->is_admin, 403);
+        abort_if($booking->cancelled_at !== null, 409, 'Cancelled reservations cannot be edited.');
 
         $booking->load([
             'passenger:id,passport_number,full_name',
@@ -130,7 +149,7 @@ class BookingController extends Controller
 
     public function destroy(Booking $booking): RedirectResponse
     {
-        abort_unless(auth()->user()->is_admin, 403);
+        abort_unless($this->authenticatedUser()->is_admin, 403);
 
         $this->service->deleteBooking($booking);
 

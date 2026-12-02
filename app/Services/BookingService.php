@@ -13,6 +13,31 @@ use InvalidArgumentException;
 class BookingService
 {
     private const BAGGAGE_RATE_PER_KG = 500;
+    private const BUSINESS_CLASS_FEE = 500;
+    private const FIRST_CLASS_FEE = 600;
+    private const WINDOW_SEAT_FEE = 300;
+
+    private function seatClassFee(PassengerSeat $seat): float
+    {
+        return match (strtolower(trim($seat->seat_class))) {
+            'business' => self::BUSINESS_CLASS_FEE,
+            'first' => self::FIRST_CLASS_FEE,
+            default => 0,
+        };
+    }
+
+    private function windowSeatFee(PassengerSeat $seat): float
+    {
+        $seatLetter = strtoupper(substr(trim($seat->seat_number), -1));
+        $windowLetters = match (strtolower(trim($seat->seat_class))) {
+            'economy' => ['A', 'F'],
+            'business' => ['A', 'D'],
+            'first' => ['A', 'B'],
+            default => [],
+        };
+
+        return in_array($seatLetter, $windowLetters, true) ? self::WINDOW_SEAT_FEE : 0;
+    }
 
     private function baggageFee(array $data): float
     {
@@ -58,6 +83,8 @@ class BookingService
 
             $baseFare = round((float) $flight->base_fare, 2);
             $baggageFee = $this->baggageFee($data);
+            $seatClassFee = $this->seatClassFee($seat);
+            $windowSeatFee = $this->windowSeatFee($seat);
 
             $seat->update(['is_available' => false]);
 
@@ -68,7 +95,7 @@ class BookingService
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $seat->id,
                 'baggage_fee' => $baggageFee,
-                'total_paid' => round($baseFare + $baggageFee, 2),
+                'total_paid' => round($baseFare + $baggageFee + $seatClassFee + $windowSeatFee, 2),
             ]);
 
             return $booking;
@@ -81,6 +108,10 @@ class BookingService
             $booking = Booking::query()
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
+
+            if ($booking->cancelled_at !== null) {
+                throw new InvalidArgumentException('Cancelled reservations cannot be edited.');
+            }
 
             $flightIds = array_values(array_unique([(int) $booking->flight_id, (int) $data['flight_id']]));
             sort($flightIds);
@@ -144,14 +175,52 @@ class BookingService
             ]);
 
             $baggageFee = $this->baggageFee($data);
+            $seatClassFee = $this->seatClassFee($newSeat);
+            $windowSeatFee = $this->windowSeatFee($newSeat);
             $booking->update([
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $newSeat->id,
                 'baggage_fee' => $baggageFee,
-                'total_paid' => round((float) $flight->base_fare + $baggageFee, 2),
+                'total_paid' => round((float) $flight->base_fare + $baggageFee + $seatClassFee + $windowSeatFee, 2),
             ]);
 
             return $booking->refresh();
+        });
+    }
+
+    public function cancelBooking(Booking $booking): void
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
+            if ($booking->cancelled_at !== null) {
+                throw new InvalidArgumentException('This reservation has already been cancelled.');
+            }
+
+            $flight = Flight::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->flight_id);
+
+            if ($flight->departure_time->isPast()) {
+                throw new InvalidArgumentException('Reservations cannot be cancelled after the flight has departed.');
+            }
+
+            $seat = $booking->passenger_seat_id !== null
+                ? PassengerSeat::query()->lockForUpdate()->findOrFail($booking->passenger_seat_id)
+                : null;
+
+            $booking->update(['cancelled_at' => now()]);
+
+            if ($seat) {
+                $seat->update([
+                    'is_available' => ! $this->seatNumberIsOccupied(
+                        (int) $flight->id,
+                        $seat->seat_number
+                    ),
+                ]);
+            }
         });
     }
 
@@ -188,6 +257,7 @@ class BookingService
     {
         return Booking::query()
             ->where('flight_id', $flightId)
+            ->whereNull('cancelled_at')
             ->when($exceptBookingId !== null, fn ($query) => $query->where('id', '!=', $exceptBookingId))
             ->whereHas('seat', fn ($query) => $query->where('seat_number', $seatNumber))
             ->exists();

@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plane, Search, Trash2 } from 'lucide-react';
+import { Armchair, Plane, Search, Trash2 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
     const { auth } = usePage<SharedData>().props;
     const [query, setQuery] = useState(search);
     const [selectedFlight, setSelectedFlight] = useState<FlightData | null>(null);
+    const [viewingSeatsFor, setViewingSeatsFor] = useState<FlightData | null>(null);
     const [deleting, setDeleting] = useState(false);
 
     const searchFlights = (event: FormEvent<HTMLFormElement>) => {
@@ -117,7 +118,27 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
                                             </TableCell>
                                             <TableCell>{dateTime(flight.departure_time)}</TableCell>
                                             <TableCell>{currency(flight.base_fare)}</TableCell>
-                                            <TableCell>{flight.available_seats_count ?? 0}</TableCell>
+                                            <TableCell>
+                                                <div className="flex flex-col items-start gap-1">
+                                                    <span className="font-medium">
+                                                        {flight.available_seats_count ?? 0}{' '}
+                                                        {(flight.available_seats_count ?? 0) === 1 ? 'seat' : 'seats'} available
+                                                    </span>
+                                                    {(flight.available_seats_count ?? 0) > 0 ? (
+                                                        <Button
+                                                            type="button"
+                                                            variant="link"
+                                                            size="sm"
+                                                            className="h-auto p-0 text-xs"
+                                                            onClick={() => setViewingSeatsFor(flight)}
+                                                        >
+                                                            View seats
+                                                        </Button>
+                                                    ) : (
+                                                        <span className="text-muted-foreground text-xs">Sold out</span>
+                                                    )}
+                                                </div>
+                                            </TableCell>
                                             {auth.user.is_admin && (
                                                 <TableCell className="text-right">
                                                     <Button
@@ -167,6 +188,28 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
                     </CardContent>
                 </Card>
             </div>
+
+            <Dialog open={viewingSeatsFor !== null} onOpenChange={(open) => !open && setViewingSeatsFor(null)}>
+                <DialogContent className="sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>Available seats · {viewingSeatsFor?.flight_number}</DialogTitle>
+                        <DialogDescription>
+                            {viewingSeatsFor?.available_seats_count ?? 0} seats are available. Choose one when booking this flight.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid max-h-72 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                        {(viewingSeatsFor?.available_seats ?? []).map((seat) => (
+                            <div key={seat.id} className="flex items-center gap-2 rounded-md border bg-background p-2.5">
+                                <Armchair className="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+                                <div className="min-w-0">
+                                    <p className="font-medium">{seat.seat_number}</p>
+                                    <p className="text-muted-foreground truncate text-xs capitalize">{seat.seat_class}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={selectedFlight !== null} onOpenChange={(open) => !open && setSelectedFlight(null)}>
                 <DialogContent>

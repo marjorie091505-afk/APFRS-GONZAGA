@@ -45,7 +45,11 @@ class BookingActionsTest extends TestCase
     {
         $passenger = User::factory()->create();
         $otherPassenger = User::factory()->create();
-        $this->createBooking($passenger, 'BK-OWNER001', 'GA201', 'P120001');
+        $ownBooking = $this->createBooking($passenger, 'BK-OWNER001', 'GA201', 'P120001');
+        $ownBooking->update([
+            'baggage_fee' => 1250,
+            'total_paid' => 3750,
+        ]);
         $this->createBooking($otherPassenger, 'BK-OWNER002', 'GA202', 'P120002');
 
         $this->actingAs($passenger)
@@ -55,6 +59,8 @@ class BookingActionsTest extends TestCase
                 ->component('bookings/index')
                 ->has('bookings.data', 1)
                 ->where('bookings.data.0.booking_reference', 'BK-OWNER001')
+                ->where('bookings.data.0.baggage_fee', '1250.00')
+                ->where('bookings.data.0.total_paid', '3750.00')
             );
 
         $this->actingAs(User::factory()->create(['is_admin' => true]))
@@ -64,6 +70,64 @@ class BookingActionsTest extends TestCase
                 ->component('bookings/index')
                 ->has('bookings.data', 2)
             );
+    }
+
+    public function test_passenger_can_cancel_an_upcoming_booking_and_release_its_seat(): void
+    {
+        $passenger = User::factory()->create();
+        $booking = $this->createBooking($passenger, 'BK-CANCEL01', 'GA301', 'P130001');
+
+        $this->actingAs($passenger)
+            ->patch(route('bookings.cancel', $booking))
+            ->assertRedirect('/bookings')
+            ->assertSessionHas('success');
+
+        $this->assertNotNull($booking->fresh()->cancelled_at);
+        $this->assertDatabaseHas('passenger_seats', [
+            'id' => $booking->passenger_seat_id,
+            'is_available' => true,
+        ]);
+        $this->assertSame(1, Flight::findOrFail($booking->flight_id)->availableSeats()->count());
+
+        $this->get('/bookings')
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('bookings.data', 1)
+                ->has('bookings.data.0.cancelled_at')
+                ->where('bookings.data.0.total_paid', '2500.00')
+            );
+    }
+
+    public function test_passenger_cannot_cancel_another_passengers_booking(): void
+    {
+        $booking = $this->createBooking(User::factory()->create(), 'BK-CANCEL02', 'GA302', 'P130002');
+
+        $this->actingAs(User::factory()->create())
+            ->patch(route('bookings.cancel', $booking))
+            ->assertForbidden();
+
+        $this->assertNull($booking->fresh()->cancelled_at);
+        $this->assertDatabaseHas('passenger_seats', [
+            'id' => $booking->passenger_seat_id,
+            'is_available' => false,
+        ]);
+    }
+
+    public function test_passenger_cannot_cancel_a_flight_after_departure(): void
+    {
+        $passenger = User::factory()->create();
+        $booking = $this->createBooking($passenger, 'BK-CANCEL03', 'GA303', 'P130003');
+        Flight::findOrFail($booking->flight_id)->update(['departure_time' => now()->subMinute()]);
+
+        $this->actingAs($passenger)
+            ->patch(route('bookings.cancel', $booking))
+            ->assertRedirect('/bookings')
+            ->assertSessionHas('error');
+
+        $this->assertNull($booking->fresh()->cancelled_at);
+        $this->assertDatabaseHas('passenger_seats', [
+            'id' => $booking->passenger_seat_id,
+            'is_available' => false,
+        ]);
     }
 
     public function test_admin_can_update_booking_and_server_calculates_total_and_releases_old_seat(): void
@@ -100,7 +164,7 @@ class BookingActionsTest extends TestCase
             'flight_id' => $flight->id,
             'passenger_seat_id' => $newSeat->id,
             'baggage_fee' => 300,
-            'total_paid' => 4300,
+            'total_paid' => 5100,
         ]);
         $this->assertDatabaseHas('passengers', [
             'id' => $booking->passenger_id,

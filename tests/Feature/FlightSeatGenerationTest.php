@@ -46,12 +46,15 @@ class FlightSeatGenerationTest extends TestCase
             'destination_airport_id' => 'CEB',
         ]);
         $this->assertDatabaseCount('passenger_seats', 140);
+        $this->actingAs(User::factory()->create(['is_admin' => false]));
         $this->get('/flights')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('flights/index')
                 ->where('flights.data.0.flight_number', 'GA101')
                 ->where('flights.data.0.available_seats_count', 140)
+                ->where('flights.data.0.available_seats.0.seat_number', '1A')
+                ->has('flights.data.0.available_seats', 140)
             );
         $this->get('/bookings/create')
             ->assertOk()

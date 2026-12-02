@@ -133,7 +133,7 @@ class BookingCreationPageTest extends TestCase
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
             'baggage_fee' => 625,
-            'total_paid' => 3125,
+            'total_paid' => 3425,
         ]);
         $this->assertDatabaseCount('bookings', 1);
         $this->assertDatabaseHas('passengers', [
@@ -150,6 +150,22 @@ class BookingCreationPageTest extends TestCase
             );
     }
 
+    public function test_booking_rejects_numbers_and_emoji_in_passenger_name(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA136');
+        $seat = $this->createSeat($flight, '1A');
+
+        $this->actingAs(User::factory()->create())
+            ->post('/bookings', array_replace(
+                $this->bookingData($flight, $seat, 'P136789'),
+                ['full_name' => '123456😀']
+            ))
+            ->assertSessionHasErrors('full_name');
+
+        $this->assertDatabaseCount('bookings', 0);
+    }
+
     public function test_booking_rejects_baggage_over_99_kg(): void
     {
         $this->createAirportPair();
@@ -164,6 +180,64 @@ class BookingCreationPageTest extends TestCase
             ->assertSessionHasErrors('baggage_kg');
 
         $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_business_class_booking_adds_the_500_peso_fee(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA133');
+        $seat = $this->createSeat($flight, '1A', 'business');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/bookings', $this->bookingData($flight, $seat, 'P133456'))
+            ->assertRedirect('/bookings');
+
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $user->id,
+            'flight_id' => $flight->id,
+            'passenger_seat_id' => $seat->id,
+            'baggage_fee' => 500,
+            'total_paid' => 3800,
+        ]);
+    }
+
+    public function test_first_class_booking_adds_the_600_peso_fee(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA134');
+        $seat = $this->createSeat($flight, '1A', 'first');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/bookings', $this->bookingData($flight, $seat, 'P134567'))
+            ->assertRedirect('/bookings');
+
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $user->id,
+            'flight_id' => $flight->id,
+            'passenger_seat_id' => $seat->id,
+            'baggage_fee' => 500,
+            'total_paid' => 3900,
+        ]);
+    }
+
+    public function test_non_window_seat_does_not_add_the_window_seat_fee(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA135');
+        $seat = $this->createSeat($flight, '1B');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/bookings', $this->bookingData($flight, $seat, 'P135678'))
+            ->assertRedirect('/bookings');
+
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $user->id,
+            'passenger_seat_id' => $seat->id,
+            'total_paid' => 3000,
+        ]);
     }
 
     public function test_same_seat_number_can_be_booked_on_different_flights(): void
@@ -261,12 +335,12 @@ class BookingCreationPageTest extends TestCase
         ]);
     }
 
-    private function createSeat(Flight $flight, string $seatNumber): PassengerSeat
+    private function createSeat(Flight $flight, string $seatNumber, string $seatClass = 'economy'): PassengerSeat
     {
         return PassengerSeat::create([
             'flight_id' => $flight->id,
             'seat_number' => $seatNumber,
-            'seat_class' => 'economy',
+            'seat_class' => $seatClass,
             'is_available' => true,
         ]);
     }

@@ -25,7 +25,11 @@ class FlightController extends Controller
         $validated = $request->validated();
         $search = trim($validated['search'] ?? '');
 
-        $flights = Flight::with(['originAirport', 'destinationAirport'])
+        $flights = Flight::with([
+            'originAirport',
+            'destinationAirport',
+            'availableSeats:id,flight_id,seat_number,seat_class,is_available',
+        ])
             ->withCount('availableSeats')
             ->when($search !== '', function (Builder $query) use ($search) {
                 $term = '%'.$search.'%';
@@ -56,7 +60,7 @@ class FlightController extends Controller
      */
     public function create()
     {
-        abort_unless(auth()->user()->is_admin, 403);
+        abort_unless($this->authenticatedUser()->is_admin, 403);
 
         if (Airport::count() === 0) {
             app(AirportSeeder::class)->run();
@@ -72,7 +76,7 @@ class FlightController extends Controller
      */
     public function store(StoreFlightRequest $request)
     {
-        abort_unless(auth()->user()->is_admin, 403);
+        abort_unless($this->authenticatedUser()->is_admin, 403);
 
         $validated = $request->validated();
 
@@ -83,7 +87,7 @@ class FlightController extends Controller
 
     public function destroy(Flight $flight): RedirectResponse
     {
-        abort_unless(auth()->user()->is_admin, 403);
+        abort_unless($this->authenticatedUser()->is_admin, 403);
 
         if ($flight->bookings()->exists()) {
             return redirect()->route('flights.index')

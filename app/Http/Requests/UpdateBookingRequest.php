@@ -25,7 +25,7 @@ class UpdateBookingRequest extends FormRequest
 
         return [
             'passport_number'   => $passportNumberRules,
-            'full_name'         => ['required', 'string', 'max:150'],
+            'full_name'         => ['required', 'string', 'max:150', 'regex:/^[\p{L} ]+$/u'],
             'flight_id'         => ['required', 'integer', 'exists:flights,id'],
             'passenger_seat_id' => ['required', 'integer', 'exists:passenger_seats,id'],
             'baggage_kg'        => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99'],

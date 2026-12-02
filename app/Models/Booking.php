@@ -18,6 +18,7 @@ class Booking extends Model
         'passenger_seat_id',
         'baggage_fee',
         'total_paid',
+        'cancelled_at',
     ];
 
     protected function casts(): array
@@ -25,6 +26,7 @@ class Booking extends Model
         return [
             'baggage_fee' => 'decimal:2',
             'total_paid' => 'decimal:2',
+            'cancelled_at' => 'datetime',
         ];
     }
 

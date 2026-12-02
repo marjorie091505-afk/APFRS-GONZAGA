@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/auth-layout';
+import { isNameValid } from '@/lib/name-input';
 
 interface RegisterForm extends Record<string, string> {
     name: string;
@@ -47,10 +48,14 @@ export default function Register() {
                             autoComplete="name"
                             value={data.name}
                             onChange={(e) => setData('name', e.target.value)}
+                            aria-invalid={!isNameValid(data.name)}
                             disabled={processing}
                             placeholder="Full name"
                         />
-                        <InputError message={errors.name} className="mt-2" />
+                        <InputError
+                            message={errors.name ?? (!isNameValid(data.name) ? 'Use letters and spaces only.' : undefined)}
+                            className="mt-2"
+                        />
                     </div>
 
                     <div className="grid gap-2">

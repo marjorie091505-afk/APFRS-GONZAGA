@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AirlineLayout from '@/layouts/airline-layout';
 import SettingsLayout from '@/layouts/settings/layout';
+import { isNameValid } from '@/lib/name-input';
 
 export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: boolean; status?: string }) {
     const { auth } = usePage<SharedData>().props;
@@ -43,12 +44,16 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                 className="mt-1 block w-full"
                                 value={data.name}
                                 onChange={(e) => setData('name', e.target.value)}
+                                aria-invalid={!isNameValid(data.name)}
                                 required
                                 autoComplete="name"
                                 placeholder="Full name"
                             />
 
-                            <InputError className="mt-2" message={errors.name} />
+                            <InputError
+                                className="mt-2"
+                                message={errors.name ?? (!isNameValid(data.name) ? 'Use letters and spaces only.' : undefined)}
+                            />
                         </div>
 
                         <div className="grid gap-2">

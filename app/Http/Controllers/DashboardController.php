@@ -13,7 +13,7 @@ class DashboardController extends Controller
 {
     public function index(): Response
     {
-        $user = auth()->user();
+        $user = $this->authenticatedUser();
         $now = now();
 
         if (! $user->is_admin) {
@@ -21,6 +21,7 @@ class DashboardController extends Controller
                 ->select('bookings.*')
                 ->join('flights', 'flights.id', '=', 'bookings.flight_id')
                 ->where('bookings.user_id', $user->getKey())
+                ->whereNull('bookings.cancelled_at')
                 ->where('flights.departure_time', '>=', $now)
                 ->with([
                     'flight:id,flight_number,origin_airport_id,destination_airport_id,departure_time',
@@ -39,10 +40,10 @@ class DashboardController extends Controller
 
         $stats = [
             'flights' => Flight::count(),
-            'bookings' => Booking::count(),
+            'bookings' => Booking::query()->whereNull('cancelled_at')->count(),
             'passengers' => Passenger::count(),
             'available_seats' => PassengerSeat::query()->availableForBooking()->count(),
-            'revenue' => Booking::sum('total_paid'),
+            'revenue' => Booking::query()->whereNull('cancelled_at')->sum('total_paid'),
             'upcoming_flights' => Flight::where('departure_time', '>=', $now)->count(),
         ];
 

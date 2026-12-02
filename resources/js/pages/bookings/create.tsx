@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AirlineLayout from '@/layouts/airline-layout';
+import { isNameValid } from '@/lib/name-input';
+import { getSeatFees } from '@/lib/seat-fees';
 import type { FlightData } from '@/types/airline';
 
 interface BookingFormProps {
@@ -29,8 +31,10 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
     });
     const selectedFlight = flights.find((flight) => String(flight.id) === data.flight_id);
     const seats = selectedFlight?.available_seats ?? [];
+    const selectedSeat = seats.find((seat) => String(seat.id) === data.passenger_seat_id);
     const baggageFee = Number(data.baggage_kg || 0) * 500;
-    const total = Number(selectedFlight?.base_fare ?? 0) + baggageFee;
+    const { classFee, windowFee } = getSeatFees(selectedSeat?.seat_class, selectedSeat?.seat_number);
+    const total = Number(selectedFlight?.base_fare ?? 0) + baggageFee + classFee + windowFee;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -88,10 +92,11 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                         id="full_name"
                                         value={data.full_name}
                                         onChange={(event) => setData('full_name', event.target.value)}
+                                        aria-invalid={!isNameValid(data.full_name)}
                                         maxLength={150}
                                         required
                                     />
-                                    <InputError message={errors.full_name} />
+                                    <InputError message={errors.full_name ?? (!isNameValid(data.full_name) ? 'Use letters and spaces only.' : undefined)} />
                                 </div>
                             </CardContent>
                         </Card>
@@ -102,6 +107,11 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                 <CardDescription>Only seats assigned to the selected flight are offered.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-5">
+                                <p className="text-muted-foreground text-sm" aria-live="polite">
+                                    {selectedFlight
+                                        ? `${seats.length} ${seats.length === 1 ? 'seat' : 'seats'} available on this flight.`
+                                        : 'Select a flight to see its available seat count.'}
+                                </p>
                                 <div className="grid gap-2">
                                     <Label htmlFor="flight_id">Flight</Label>
                                     <Select
@@ -141,6 +151,7 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                             {seats.map((seat) => (
                                                 <SelectItem key={seat.id} value={String(seat.id)}>
                                                     Seat {seat.seat_number} · {seat.seat_class}
+                                                    {getSeatFees(seat.seat_class, seat.seat_number).windowSeat ? ' · Window (+₱300)' : ''}
                                                 </SelectItem>
                                             ))}
                                         </SelectContent>
@@ -178,6 +189,26 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                     <p className="text-muted-foreground text-sm">Maximum 99 kg · ₱500 per kilogram</p>
                                     <InputError message={errors.baggage_kg} />
                                 </div>
+                                <div className="flex items-center justify-between text-sm">
+                                    <span>Base fare</span>
+                                    <span>{currency(selectedFlight?.base_fare ?? 0)}</span>
+                                </div>
+                                <div className="flex items-center justify-between text-sm">
+                                    <span>Baggage fee</span>
+                                    <span>{currency(baggageFee)}</span>
+                                </div>
+                                {classFee > 0 && (
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span>{selectedSeat?.seat_class} class fee</span>
+                                        <span>{currency(classFee)}</span>
+                                    </div>
+                                )}
+                                {windowFee > 0 && (
+                                    <div className="flex items-center justify-between text-sm">
+                                        <span>Window seat fee</span>
+                                        <span>{currency(windowFee)}</span>
+                                    </div>
+                                )}
                                 <div className="flex items-center justify-between border-t pt-4 text-lg font-semibold">
                                     <span>Total due</span>
                                     <span>{currency(total)}</span>
