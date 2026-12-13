@@ -12,9 +12,14 @@ use InvalidArgumentException;
 
 class BookingService
 {
+    private const FREE_BAGGAGE_ALLOWANCE_KG = 20;
+
     private const BAGGAGE_RATE_PER_KG = 500;
+
     private const BUSINESS_CLASS_FEE = 500;
+
     private const FIRST_CLASS_FEE = 600;
+
     private const WINDOW_SEAT_FEE = 300;
 
     private function seatClassFee(PassengerSeat $seat): float
@@ -41,12 +46,9 @@ class BookingService
 
     private function baggageFee(array $data): float
     {
-        if (array_key_exists('baggage_kg', $data)) {
-            $weight = (float) $data['baggage_kg'];
-            return round($weight * self::BAGGAGE_RATE_PER_KG, 2);
-        }
+        $weight = (float) ($data['baggage_kg'] ?? 0);
 
-        return round((float) ($data['baggage_fee'] ?? 0), 2);
+        return round(max(0, $weight - self::FREE_BAGGAGE_ALLOWANCE_KG) * self::BAGGAGE_RATE_PER_KG, 2);
     }
 
     public function createBooking(array $data, ?int $userId = null): Booking
@@ -55,6 +57,10 @@ class BookingService
             $flight = Flight::query()
                 ->lockForUpdate()
                 ->findOrFail($data['flight_id']);
+
+            if ($flight->cancelled_at !== null) {
+                throw new InvalidArgumentException('Cannot book a cancelled flight.');
+            }
 
             if ($flight->departure_time->isPast()) {
                 throw new InvalidArgumentException('Cannot book a flight that has already departed.');
@@ -74,11 +80,11 @@ class BookingService
 
             $passenger = Passenger::firstOrCreate(
                 ['passport_number' => strtoupper(trim($data['passport_number']))],
-                ['full_name' => strip_tags(trim($data['full_name']))]
+                ['full_name' => mb_strtoupper(strip_tags(trim($data['full_name'])), 'UTF-8')]
             );
 
             if (! $passenger->wasRecentlyCreated) {
-                $passenger->update(['full_name' => strip_tags(trim($data['full_name']))]);
+                $passenger->update(['full_name' => mb_strtoupper(strip_tags(trim($data['full_name'])), 'UTF-8')]);
             }
 
             $baseFare = round((float) $flight->base_fare, 2);
@@ -96,95 +102,10 @@ class BookingService
                 'passenger_seat_id' => $seat->id,
                 'baggage_fee' => $baggageFee,
                 'total_paid' => round($baseFare + $baggageFee + $seatClassFee + $windowSeatFee, 2),
+                'payment_method' => 'online',
             ]);
 
             return $booking;
-        });
-    }
-
-    public function updateBooking(Booking $booking, array $data): Booking
-    {
-        return DB::transaction(function () use ($booking, $data) {
-            $booking = Booking::query()
-                ->lockForUpdate()
-                ->findOrFail($booking->getKey());
-
-            if ($booking->cancelled_at !== null) {
-                throw new InvalidArgumentException('Cancelled reservations cannot be edited.');
-            }
-
-            $flightIds = array_values(array_unique([(int) $booking->flight_id, (int) $data['flight_id']]));
-            sort($flightIds);
-
-            $flights = Flight::query()
-                ->whereIn('id', $flightIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-            $flight = $flights->get((int) $data['flight_id']);
-
-            if (! $flight) {
-                throw new InvalidArgumentException('Selected flight is no longer available.');
-            }
-
-            $newSeat = PassengerSeat::query()
-                ->lockForUpdate()
-                ->findOrFail($data['passenger_seat_id']);
-
-            if ((int) $newSeat->flight_id !== (int) $flight->id) {
-                throw new InvalidArgumentException('Selected seat does not belong to this flight.');
-            }
-
-            $isCurrentSeat = (int) $booking->passenger_seat_id === (int) $newSeat->id;
-            $seatNumberIsOccupied = $this->seatNumberIsOccupied(
-                (int) $flight->id,
-                $newSeat->seat_number,
-                (int) $booking->id
-            );
-
-            if ($seatNumberIsOccupied || (! $isCurrentSeat && ! $newSeat->is_available)) {
-                throw new InvalidArgumentException('Selected seat is already taken.');
-            }
-
-            $currentSeat = null;
-            if ($booking->passenger_seat_id !== null) {
-                $currentSeat = $isCurrentSeat
-                    ? $newSeat
-                    : PassengerSeat::query()->lockForUpdate()->findOrFail($booking->passenger_seat_id);
-            }
-
-            if ($currentSeat && ! $isCurrentSeat) {
-                $currentSeat->update([
-                    'is_available' => ! $this->seatNumberIsOccupied(
-                        (int) $currentSeat->flight_id,
-                        $currentSeat->seat_number,
-                        (int) $booking->id
-                    ),
-                ]);
-            }
-
-            $newSeat->update(['is_available' => false]);
-
-            $passenger = Passenger::query()
-                ->lockForUpdate()
-                ->findOrFail($booking->passenger_id);
-            $passenger->update([
-                'passport_number' => strtoupper(trim($data['passport_number'])),
-                'full_name' => strip_tags(trim($data['full_name'])),
-            ]);
-
-            $baggageFee = $this->baggageFee($data);
-            $seatClassFee = $this->seatClassFee($newSeat);
-            $windowSeatFee = $this->windowSeatFee($newSeat);
-            $booking->update([
-                'flight_id' => $flight->id,
-                'passenger_seat_id' => $newSeat->id,
-                'baggage_fee' => $baggageFee,
-                'total_paid' => round((float) $flight->base_fare + $baggageFee + $seatClassFee + $windowSeatFee, 2),
-            ]);
-
-            return $booking->refresh();
         });
     }
 
@@ -195,8 +116,29 @@ class BookingService
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
 
+            $this->cancelLockedBooking($booking);
+        });
+    }
+
+    public function requestCancellation(Booking $booking): void
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
             if ($booking->cancelled_at !== null) {
                 throw new InvalidArgumentException('This reservation has already been cancelled.');
+            }
+
+            $this->ensureBookingIsActive($booking);
+
+            if ($booking->confirmed_at !== null) {
+                throw new InvalidArgumentException('Confirmed reservations cannot be cancelled by passengers.');
+            }
+
+            if ($booking->cancellation_requested_at !== null) {
+                throw new InvalidArgumentException('A cancellation request is already pending for this reservation.');
             }
 
             $flight = Flight::query()
@@ -207,50 +149,158 @@ class BookingService
                 throw new InvalidArgumentException('Reservations cannot be cancelled after the flight has departed.');
             }
 
-            $seat = $booking->passenger_seat_id !== null
-                ? PassengerSeat::query()->lockForUpdate()->findOrFail($booking->passenger_seat_id)
-                : null;
-
-            $booking->update(['cancelled_at' => now()]);
-
-            if ($seat) {
-                $seat->update([
-                    'is_available' => ! $this->seatNumberIsOccupied(
-                        (int) $flight->id,
-                        $seat->seat_number
-                    ),
-                ]);
-            }
+            $booking->update(['cancellation_requested_at' => now()]);
         });
     }
 
-    public function deleteBooking(Booking $booking): void
+    public function approveCancellationRequest(Booking $booking): void
     {
         DB::transaction(function () use ($booking) {
             $booking = Booking::query()
                 ->lockForUpdate()
                 ->findOrFail($booking->getKey());
 
-            Flight::query()
+            if ($booking->cancelled_at !== null) {
+                throw new InvalidArgumentException('This reservation has already been cancelled.');
+            }
+
+            $this->ensureBookingIsActive($booking);
+
+            if ($booking->cancellation_requested_at === null) {
+                throw new InvalidArgumentException('This reservation has no pending cancellation request.');
+            }
+
+            $this->cancelLockedBooking($booking);
+        });
+    }
+
+    public function rejectCancellationRequest(Booking $booking): void
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
+            if ($booking->cancelled_at !== null) {
+                throw new InvalidArgumentException('This reservation has already been cancelled.');
+            }
+
+            $this->ensureBookingIsActive($booking);
+
+            if ($booking->cancellation_requested_at === null) {
+                throw new InvalidArgumentException('This reservation has no pending cancellation request.');
+            }
+
+            $booking->update(['cancellation_requested_at' => null]);
+        });
+    }
+
+    private function cancelLockedBooking(Booking $booking): void
+    {
+        if ($booking->cancelled_at !== null) {
+            throw new InvalidArgumentException('This reservation has already been cancelled.');
+        }
+
+        $this->ensureBookingIsActive($booking);
+
+        $flight = Flight::query()
+            ->lockForUpdate()
+            ->findOrFail($booking->flight_id);
+
+        if ($flight->departure_time->isPast()) {
+            throw new InvalidArgumentException('Reservations cannot be cancelled after the flight has departed.');
+        }
+
+        $seat = $booking->passenger_seat_id !== null
+            ? PassengerSeat::query()->lockForUpdate()->findOrFail($booking->passenger_seat_id)
+            : null;
+
+        $booking->update(['cancelled_at' => now()]);
+
+        if ($seat) {
+            $seat->update([
+                'is_available' => ! $this->seatNumberIsOccupied(
+                    (int) $flight->id,
+                    $seat->seat_number
+                ),
+            ]);
+        }
+    }
+
+    public function confirmBooking(Booking $booking): Booking
+    {
+        return DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
+            if ($booking->cancelled_at !== null) {
+                throw new InvalidArgumentException('Cancelled reservations cannot be confirmed.');
+            }
+
+            $this->ensureBookingIsActive($booking);
+
+            if ($booking->confirmed_at !== null) {
+                throw new InvalidArgumentException('This reservation has already been confirmed.');
+            }
+
+            if ($booking->cancellation_requested_at !== null) {
+                throw new InvalidArgumentException('Reservations with a pending cancellation request cannot be confirmed.');
+            }
+
+            $flight = Flight::query()
                 ->lockForUpdate()
                 ->findOrFail($booking->flight_id);
 
-            if ($booking->passenger_seat_id !== null) {
-                $seat = PassengerSeat::query()
-                    ->lockForUpdate()
-                    ->findOrFail($booking->passenger_seat_id);
-
-                $seat->update([
-                    'is_available' => ! $this->seatNumberIsOccupied(
-                        (int) $booking->flight_id,
-                        $seat->seat_number,
-                        (int) $booking->id
-                    ),
-                ]);
+            if ($flight->departure_time->isPast()) {
+                throw new InvalidArgumentException('Reservations cannot be confirmed after the flight has departed.');
             }
 
-            $booking->delete();
+            $booking->update(['confirmed_at' => now()]);
+
+            return $booking->refresh();
         });
+    }
+
+    public function archiveBooking(Booking $booking): void
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
+            if ($booking->archived_at !== null) {
+                throw new InvalidArgumentException('This booking is already archived.');
+            }
+
+            if ($booking->cancellation_requested_at !== null) {
+                throw new InvalidArgumentException('Resolve the pending cancellation request before archiving this booking.');
+            }
+
+            $booking->update(['archived_at' => now()]);
+        });
+    }
+
+    public function restoreBooking(Booking $booking): void
+    {
+        DB::transaction(function () use ($booking) {
+            $booking = Booking::query()
+                ->lockForUpdate()
+                ->findOrFail($booking->getKey());
+
+            if ($booking->archived_at === null) {
+                throw new InvalidArgumentException('This booking is not archived.');
+            }
+
+            $booking->update(['archived_at' => null]);
+        });
+    }
+
+    private function ensureBookingIsActive(Booking $booking): void
+    {
+        if ($booking->archived_at !== null) {
+            throw new InvalidArgumentException('Archived bookings must be restored before they can be changed.');
+        }
     }
 
     private function seatNumberIsOccupied(int $flightId, string $seatNumber, ?int $exceptBookingId = null): bool

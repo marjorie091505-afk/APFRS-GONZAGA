@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Trash2, XCircle } from 'lucide-react';
+import { Archive, ArchiveRestore, CheckCircle2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -14,31 +15,56 @@ import { usePage } from '@inertiajs/react';
 
 interface BookingsPageProps {
     bookings: Paginator<BookingData>;
+    archived: boolean;
 }
 
 const currency = (amount: number | string) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(amount) || 0);
 
 const canCancelBooking = (booking: BookingData) => {
     const departureTime = booking.flight?.departure_time;
-    return !booking.cancelled_at && departureTime !== undefined && new Date(departureTime).getTime() > Date.now();
+    return !booking.cancelled_at
+        && !booking.cancellation_requested_at
+        && departureTime !== undefined
+        && new Date(departureTime).getTime() > Date.now();
 };
 
-export default function BookingsIndex({ bookings }: BookingsPageProps) {
+const canRequestCancellation = (booking: BookingData) => canCancelBooking(booking) && !booking.confirmed_at;
+
+const canConfirmBooking = (booking: BookingData) => {
+    const departureTime = booking.flight?.departure_time;
+    return !booking.cancelled_at
+        && !booking.cancellation_requested_at
+        && !booking.confirmed_at
+        && departureTime !== undefined
+        && new Date(departureTime).getTime() > Date.now();
+};
+
+export default function BookingsIndex({ bookings, archived }: BookingsPageProps) {
     const { auth } = usePage<SharedData>().props;
-    const [selectedBooking, setSelectedBooking] = useState<BookingData | null>(null);
     const [viewingTransaction, setViewingTransaction] = useState<BookingData | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingData | null>(null);
-    const [deleting, setDeleting] = useState(false);
+    const [bookingToArchive, setBookingToArchive] = useState<BookingData | null>(null);
+    const [archiving, setArchiving] = useState(false);
+    const [restoringBookingId, setRestoringBookingId] = useState<number | null>(null);
     const [cancelling, setCancelling] = useState(false);
+    const [confirmingBookingId, setConfirmingBookingId] = useState<number | null>(null);
+    const [resolvingCancellationId, setResolvingCancellationId] = useState<number | null>(null);
 
-    const deleteBooking = () => {
-        if (!selectedBooking) return;
-        setDeleting(true);
-        router.delete(route('bookings.destroy', selectedBooking.id), {
+    const archiveBooking = () => {
+        if (!bookingToArchive) return;
+        setArchiving(true);
+        router.patch(route('bookings.archive', bookingToArchive.id), {}, {
             onFinish: () => {
-                setDeleting(false);
-                setSelectedBooking(null);
+                setArchiving(false);
+                setBookingToArchive(null);
             },
+        });
+    };
+
+    const restoreBooking = (booking: BookingData) => {
+        setRestoringBookingId(booking.id);
+        router.patch(route('bookings.restore', booking.id), {}, {
+            onFinish: () => setRestoringBookingId(null),
         });
     };
 
@@ -53,6 +79,20 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
         });
     };
 
+    const confirmBooking = (booking: BookingData) => {
+        setConfirmingBookingId(booking.id);
+        router.patch(route('bookings.confirm', booking.id), {}, {
+            onFinish: () => setConfirmingBookingId(null),
+        });
+    };
+
+    const resolveCancellation = (booking: BookingData, decision: 'approve' | 'reject') => {
+        setResolvingCancellationId(booking.id);
+        router.patch(route(`bookings.cancellation.${decision}`, booking.id), {}, {
+            onFinish: () => setResolvingCancellationId(null),
+        });
+    };
+
     return (
         <AirlineLayout>
             <Head title="Bookings" />
@@ -60,21 +100,36 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <p className="text-primary text-sm font-semibold">Reservations</p>
-                        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{auth.user.is_admin ? 'All bookings' : 'My bookings'}</h1>
+                        <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+                            {auth.user.is_admin ? (archived ? 'Archived bookings' : 'All bookings') : 'My bookings'}
+                        </h1>
                         <p className="text-muted-foreground mt-2">
-                            {auth.user.is_admin
-                                ? 'Review passenger reservations and payment totals.'
-                                : 'Review your reservation details and flight schedule.'}
+                            {archived
+                                ? 'Archived bookings are kept here and can be restored at any time.'
+                                : auth.user.is_admin
+                                ? 'Review reservations, confirm transactions, and track recognized revenue.'
+                                : 'Review your reservation status, details, and flight schedule.'}
                         </p>
                     </div>
-                    <Button asChild>
-                        <Link href={route('bookings.create')}>New booking</Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {auth.user.is_admin && (
+                            <Button asChild variant="outline">
+                                <Link href={route('bookings.index', archived ? {} : { archived: 1 })}>
+                                    {archived ? 'Active bookings' : 'View archive'}
+                                </Link>
+                            </Button>
+                        )}
+                        {!archived && (
+                            <Button asChild>
+                                <Link href={route('bookings.create')}>New booking</Link>
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle>Reservations</CardTitle>
+                        <CardTitle>{archived ? 'Archived bookings' : 'Reservations'}</CardTitle>
                         <CardDescription>
                             {bookings.total} {bookings.total === 1 ? 'booking' : 'bookings'} found.
                         </CardDescription>
@@ -87,16 +142,20 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                                     <TableHead>Passenger</TableHead>
                                     <TableHead>Flight</TableHead>
                                     <TableHead>Seat</TableHead>
-                                    <TableHead className="text-right">Total paid</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead>Payment method</TableHead>
+                                    <TableHead className="text-right">Amount</TableHead>
                                     <TableHead className="text-right">Actions</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {bookings.data.length === 0 ? (
                                     <TableRow>
-                                        <TableCell colSpan={6} className="h-32 text-center">
-                                            <p className="font-medium">No bookings yet</p>
-                                            <p className="text-muted-foreground mt-1 text-sm">Your reservations will appear here.</p>
+                                        <TableCell colSpan={8} className="h-32 text-center">
+                                            <p className="font-medium">{archived ? 'No archived bookings' : 'No bookings yet'}</p>
+                                            <p className="text-muted-foreground mt-1 text-sm">
+                                                {archived ? 'Bookings you archive will appear here.' : 'Your reservations will appear here.'}
+                                            </p>
                                         </TableCell>
                                     </TableRow>
                                 ) : (
@@ -114,7 +173,14 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                                                     {booking.booking_reference}
                                                 </Button>
                                                 {booking.cancelled_at && (
-                                                    <div className="text-muted-foreground mt-1 text-xs">Cancelled</div>
+                                                    <div className="mt-1">
+                                                        <Badge variant="destructive">Cancelled</Badge>
+                                                    </div>
+                                                )}
+                                                {archived && (
+                                                    <div className="mt-1">
+                                                        <Badge variant="outline">Archived</Badge>
+                                                    </div>
                                                 )}
                                             </TableCell>
                                             <TableCell>
@@ -133,29 +199,104 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                                             <TableCell>
                                                 {booking.seat?.seat_number ?? 'N/A'} · {booking.seat?.seat_class ?? 'N/A'}
                                             </TableCell>
+                                            <TableCell>
+                                                {booking.cancelled_at ? (
+                                                    <Badge variant="destructive">Cancelled</Badge>
+                                                ) : booking.cancellation_requested_at ? (
+                                                    <Badge variant="outline">Cancellation requested</Badge>
+                                                ) : booking.confirmed_at ? (
+                                                    <Badge>Confirmed</Badge>
+                                                ) : (
+                                                    <Badge variant="outline">Pending</Badge>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                {booking.payment_method === 'online'
+                                                    ? 'Online payment'
+                                                    : booking.payment_method === 'cash'
+                                                      ? 'Cash'
+                                                      : 'Not recorded'}
+                                            </TableCell>
                                             <TableCell className="text-right font-medium">{currency(booking.total_paid)}</TableCell>
                                             <TableCell className="text-right">
                                                 {auth.user.is_admin ? (
                                                     <div className="flex justify-end gap-2">
-                                                        {!booking.cancelled_at && (
-                                                            <Button asChild variant="outline" size="sm">
-                                                                <Link href={route('bookings.edit', booking.id)}>Edit</Link>
+                                                        {archived ? (
+                                                            <Button
+                                                                type="button"
+                                                                variant="outline"
+                                                                size="sm"
+                                                                onClick={() => restoreBooking(booking)}
+                                                                disabled={restoringBookingId === booking.id}
+                                                            >
+                                                                <ArchiveRestore className="size-4" aria-hidden="true" />
+                                                                {restoringBookingId === booking.id ? 'Restoring…' : 'Restore'}
                                                             </Button>
+                                                        ) : (
+                                                            <>
+                                                                {canConfirmBooking(booking) && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        onClick={() => confirmBooking(booking)}
+                                                                        disabled={confirmingBookingId === booking.id}
+                                                                    >
+                                                                        <CheckCircle2 className="size-4" aria-hidden="true" />
+                                                                        {confirmingBookingId === booking.id ? 'Confirming…' : 'Confirm'}
+                                                                    </Button>
+                                                                )}
+                                                                {booking.cancellation_requested_at ? (
+                                                                    <>
+                                                                        <Button
+                                                                            type="button"
+                                                                            size="sm"
+                                                                            onClick={() => resolveCancellation(booking, 'approve')}
+                                                                            disabled={resolvingCancellationId === booking.id}
+                                                                        >
+                                                                            Approve cancel
+                                                                        </Button>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="outline"
+                                                                            size="sm"
+                                                                            onClick={() => resolveCancellation(booking, 'reject')}
+                                                                            disabled={resolvingCancellationId === booking.id}
+                                                                        >
+                                                                            Reject
+                                                                        </Button>
+                                                                    </>
+                                                                ) : (
+                                                                    canCancelBooking(booking) && (
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="destructive"
+                                                                            size="sm"
+                                                                            onClick={() => setBookingToCancel(booking)}
+                                                                        >
+                                                                            Cancel
+                                                                        </Button>
+                                                                    )
+                                                                )}
+                                                                {!booking.cancellation_requested_at && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        onClick={() => setBookingToArchive(booking)}
+                                                                        aria-label={`Archive booking ${booking.booking_reference}`}
+                                                                    >
+                                                                        <Archive className="size-4" aria-hidden="true" />
+                                                                        Archive
+                                                                    </Button>
+                                                                )}
+                                                            </>
                                                         )}
-                                                        <Button
-                                                            type="button"
-                                                            variant="destructive"
-                                                            size="sm"
-                                                            onClick={() => setSelectedBooking(booking)}
-                                                            aria-label={`Delete booking ${booking.booking_reference}`}
-                                                        >
-                                                            <Trash2 className="size-4" aria-hidden="true" />
-                                                            Delete
-                                                        </Button>
                                                     </div>
                                                 ) : booking.cancelled_at ? (
                                                     null
-                                                ) : canCancelBooking(booking) ? (
+                                                ) : booking.confirmed_at ? (
+                                                    <span className="text-muted-foreground text-sm">Transaction can't be undone</span>
+                                                ) : canRequestCancellation(booking) ? (
                                                     <Button
                                                         type="button"
                                                         variant="ghost"
@@ -268,8 +409,20 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                                     <dt className="text-muted-foreground">Baggage fee</dt>
                                     <dd className="font-medium">{currency(viewingTransaction.baggage_fee)}</dd>
                                 </div>
+                                <div className="flex items-center justify-between gap-4 py-3">
+                                    <dt className="text-muted-foreground">Payment method</dt>
+                                    <dd className="font-medium">
+                                        {viewingTransaction.payment_method === 'online'
+                                            ? 'Online payment'
+                                            : viewingTransaction.payment_method === 'cash'
+                                              ? 'Cash'
+                                              : 'Not recorded'}
+                                    </dd>
+                                </div>
                                 <div className="flex items-center justify-between gap-4 py-3 text-base">
-                                    <dt className="font-semibold">Total paid</dt>
+                                    <dt className="font-semibold">
+                                        {viewingTransaction.confirmed_at && !viewingTransaction.cancelled_at ? 'Recognized revenue' : 'Amount'}
+                                    </dt>
                                     <dd className="font-bold">{currency(viewingTransaction.total_paid)}</dd>
                                 </div>
                             </dl>
@@ -286,10 +439,12 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
             <Dialog open={bookingToCancel !== null} onOpenChange={(open) => !open && setBookingToCancel(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Cancel reservation?</DialogTitle>
+                        <DialogTitle>{auth.user.is_admin ? 'Cancel reservation?' : 'Request cancellation?'}</DialogTitle>
                         <DialogDescription>
-                            Reservation {bookingToCancel?.booking_reference} will be cancelled and its seat released. The transaction will
-                            remain in your booking history. Refunds are not processed automatically.
+                            {auth.user.is_admin
+                                ? `Reservation ${bookingToCancel?.booking_reference} will be cancelled immediately and its seat released.`
+                                : `A cancellation request for reservation ${bookingToCancel?.booking_reference} will be sent to the admin. The reservation remains active until approved.`}
+                            {auth.user.is_admin && bookingToCancel?.confirmed_at && ' Refunds are not processed automatically.'}
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
@@ -299,28 +454,30 @@ export default function BookingsIndex({ bookings }: BookingsPageProps) {
                             </Button>
                         </DialogClose>
                         <Button variant="destructive" onClick={cancelBooking} disabled={cancelling}>
-                            {cancelling ? 'Cancelling…' : 'Cancel reservation'}
+                            {cancelling
+                                ? auth.user.is_admin ? 'Cancelling…' : 'Sending request…'
+                                : auth.user.is_admin ? 'Cancel reservation' : 'Request cancellation'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={selectedBooking !== null} onOpenChange={(open) => !open && setSelectedBooking(null)}>
+            <Dialog open={bookingToArchive !== null} onOpenChange={(open) => !open && setBookingToArchive(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Delete booking?</DialogTitle>
+                        <DialogTitle>Archive booking?</DialogTitle>
                         <DialogDescription>
-                            This will permanently delete reservation {selectedBooking?.booking_reference} and its transaction history.
+                            Booking {bookingToArchive?.booking_reference} will be hidden from active bookings. Its transaction history will be kept, and you can restore it later.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <DialogClose asChild>
-                            <Button variant="outline" disabled={deleting}>
-                                Cancel
+                            <Button variant="outline" disabled={archiving}>
+                                Keep booking
                             </Button>
                         </DialogClose>
-                        <Button variant="destructive" onClick={deleteBooking} disabled={deleting}>
-                            {deleting ? 'Deleting…' : 'Delete booking'}
+                        <Button onClick={archiveBooking} disabled={archiving}>
+                            {archiving ? 'Archiving…' : 'Archive booking'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

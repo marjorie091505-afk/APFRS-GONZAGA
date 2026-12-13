@@ -22,6 +22,7 @@ export interface FlightData {
     destination_airport_id: string;
     departure_time: string;
     base_fare: number | string;
+    cancelled_at?: string | null;
     available_seats_count?: number;
     available_seats?: PassengerSeatData[];
     passenger_seats?: PassengerSeatData[];
@@ -41,7 +42,11 @@ export interface BookingData {
     passenger_seat_id: number | null;
     baggage_fee: number | string;
     total_paid: number | string;
+    payment_method?: 'online' | 'cash' | null;
     cancelled_at?: string | null;
+    confirmed_at?: string | null;
+    cancellation_requested_at?: string | null;
+    archived_at?: string | null;
     passenger?: PassengerData | null;
     flight?: FlightData | null;
     seat?: PassengerSeatData | null;

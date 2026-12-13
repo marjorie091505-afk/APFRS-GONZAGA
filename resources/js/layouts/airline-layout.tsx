@@ -4,6 +4,7 @@ import { AlertCircle, CheckCircle2, Plane } from 'lucide-react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import AppearanceToggleDropdown from '@/components/appearance-dropdown';
 
 export default function AirlineLayout({ children }: { children: React.ReactNode }) {
     const {
@@ -68,6 +69,9 @@ export default function AirlineLayout({ children }: { children: React.ReactNode 
                 </div>
             </aside>
             <main className="airline-main min-w-0 flex-1">
+                <div className="fixed top-4 right-4 z-50">
+                    <AppearanceToggleDropdown />
+                </div>
                 <div className="relative z-10 mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
                     {flash?.success && (
                         <Alert className="border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100">

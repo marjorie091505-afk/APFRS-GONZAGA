@@ -121,10 +121,12 @@ class BookingCreationPageTest extends TestCase
         $this->actingAs($user)
             ->post('/bookings', [
                 'passport_number' => 'p123456',
-                'full_name' => 'Test Passenger',
+                'first_name' => 'test',
+                'last_name' => 'passenger',
                 'flight_id' => $flight->id,
                 'passenger_seat_id' => $seat->id,
-                'baggage_kg' => 1.25,
+                'payment_method' => 'online',
+                'baggage_kg' => 21.25,
             ])
             ->assertRedirect('/bookings');
 
@@ -134,11 +136,12 @@ class BookingCreationPageTest extends TestCase
             'passenger_seat_id' => $seat->id,
             'baggage_fee' => 625,
             'total_paid' => 3425,
+            'payment_method' => 'online',
         ]);
         $this->assertDatabaseCount('bookings', 1);
         $this->assertDatabaseHas('passengers', [
             'passport_number' => 'P123456',
-            'full_name' => 'Test Passenger',
+            'full_name' => 'TEST PASSENGER',
         ]);
         $this->assertFalse($seat->fresh()->is_available);
 
@@ -147,10 +150,11 @@ class BookingCreationPageTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('bookings/index')
                 ->where('bookings.data.0.passenger.passport_number', 'P123456')
+                ->where('bookings.data.0.payment_method', 'online')
             );
     }
 
-    public function test_booking_rejects_numbers_and_emoji_in_passenger_name(): void
+    public function test_booking_rejects_numbers_in_passenger_name(): void
     {
         $this->createAirportPair();
         $flight = $this->createFlight('GA136');
@@ -159,9 +163,25 @@ class BookingCreationPageTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->post('/bookings', array_replace(
                 $this->bookingData($flight, $seat, 'P136789'),
-                ['full_name' => '123456😀']
+                ['first_name' => 'Test 123']
             ))
-            ->assertSessionHasErrors('full_name');
+            ->assertSessionHasErrors('first_name');
+
+        $this->assertDatabaseCount('bookings', 0);
+    }
+
+    public function test_booking_requires_first_and_last_name(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA137');
+        $seat = $this->createSeat($flight, '1A');
+
+        $this->actingAs(User::factory()->create())
+            ->post('/bookings', array_replace(
+                $this->bookingData($flight, $seat, 'P137789'),
+                ['first_name' => '', 'last_name' => '']
+            ))
+            ->assertSessionHasErrors(['first_name', 'last_name']);
 
         $this->assertDatabaseCount('bookings', 0);
     }
@@ -182,6 +202,44 @@ class BookingCreationPageTest extends TestCase
         $this->assertDatabaseCount('bookings', 0);
     }
 
+    public function test_first_20_kg_of_baggage_are_free(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA140');
+        $seat = $this->createSeat($flight, '1B');
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post('/bookings', array_replace(
+                $this->bookingData($flight, $seat, 'P140001'),
+                ['baggage_kg' => 20]
+            ))
+            ->assertRedirect('/bookings');
+
+        $this->assertDatabaseHas('bookings', [
+            'user_id' => $user->id,
+            'passenger_seat_id' => $seat->id,
+            'baggage_fee' => 0,
+            'total_paid' => 2500,
+        ]);
+    }
+
+    public function test_booking_rejects_an_unsupported_payment_method(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA138');
+        $seat = $this->createSeat($flight, '1A');
+
+        $this->actingAs(User::factory()->create())
+            ->post('/bookings', array_replace(
+                $this->bookingData($flight, $seat, 'P138789'),
+                ['payment_method' => 'cash']
+            ))
+            ->assertSessionHasErrors('payment_method');
+
+        $this->assertDatabaseCount('bookings', 0);
+    }
+
     public function test_business_class_booking_adds_the_500_peso_fee(): void
     {
         $this->createAirportPair();
@@ -197,8 +255,8 @@ class BookingCreationPageTest extends TestCase
             'user_id' => $user->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'baggage_fee' => 500,
-            'total_paid' => 3800,
+            'baggage_fee' => 0,
+            'total_paid' => 3300,
         ]);
     }
 
@@ -217,8 +275,8 @@ class BookingCreationPageTest extends TestCase
             'user_id' => $user->id,
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
-            'baggage_fee' => 500,
-            'total_paid' => 3900,
+            'baggage_fee' => 0,
+            'total_paid' => 3400,
         ]);
     }
 
@@ -236,7 +294,8 @@ class BookingCreationPageTest extends TestCase
         $this->assertDatabaseHas('bookings', [
             'user_id' => $user->id,
             'passenger_seat_id' => $seat->id,
-            'total_paid' => 3000,
+            'baggage_fee' => 0,
+            'total_paid' => 2500,
         ]);
     }
 
@@ -260,6 +319,37 @@ class BookingCreationPageTest extends TestCase
         $this->assertFalse($firstSeat->fresh()->is_available);
         $this->assertFalse($secondSeat->fresh()->is_available);
         $this->assertCount(2, Booking::query()->pluck('booking_reference')->unique());
+    }
+
+    public function test_seat_from_cancelled_booking_can_be_booked_again(): void
+    {
+        $this->createAirportPair();
+        $flight = $this->createFlight('GA139');
+        $seat = $this->createSeat($flight, '1A');
+        $firstUser = User::factory()->create();
+
+        $this->actingAs($firstUser)
+            ->post('/bookings', $this->bookingData($flight, $seat, 'P139001'))
+            ->assertRedirect('/bookings');
+
+        $firstBooking = Booking::query()->firstOrFail();
+        $this->actingAs(User::factory()->create(['is_admin' => true]))
+            ->patch(route('bookings.cancel', $firstBooking))
+            ->assertRedirect('/bookings');
+
+        $this->assertNotNull($firstBooking->fresh()->cancelled_at);
+        $this->assertTrue($seat->fresh()->is_available);
+
+        $this->actingAs(User::factory()->create())
+            ->post('/bookings', $this->bookingData($flight, $seat, 'P139002'))
+            ->assertRedirect('/bookings');
+
+        $this->assertDatabaseCount('bookings', 2);
+        $this->assertDatabaseHas('bookings', [
+            'passenger_seat_id' => $seat->id,
+            'cancelled_at' => null,
+        ]);
+        $this->assertFalse($seat->fresh()->is_available);
     }
 
     public function test_duplicate_seat_number_on_a_flight_cannot_be_reserved_twice(): void
@@ -349,9 +439,11 @@ class BookingCreationPageTest extends TestCase
     {
         return [
             'passport_number' => $passportNumber,
-            'full_name' => 'Test Passenger',
+            'first_name' => 'Test',
+            'last_name' => 'Passenger',
             'flight_id' => $flight->id,
             'passenger_seat_id' => $seat->id,
+            'payment_method' => 'online',
             'baggage_kg' => 1,
         ];
     }

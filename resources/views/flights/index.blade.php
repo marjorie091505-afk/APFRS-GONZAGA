@@ -56,16 +56,20 @@
                 </td>
                 @if(auth()->user()->is_admin)
                     <td class="px-6 py-4 text-right">
-                        <form method="POST"
-                              action="{{ route('flights.destroy', $flight) }}"
-                              onsubmit="return confirm('Are you sure you want to delete this flight?');">
-                            @csrf
-                            @method('DELETE')
-                            <button type="submit"
-                                    class="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">
-                                Delete
-                            </button>
-                        </form>
+                        @if($flight->cancelled_at)
+                            <span class="text-sm font-medium text-red-600">Cancelled</span>
+                        @else
+                            <form method="POST"
+                                  action="{{ route('flights.cancel', $flight) }}"
+                                  onsubmit="return confirm('Are you sure you want to cancel this flight?');">
+                                @csrf
+                                @method('PATCH')
+                                <button type="submit"
+                                        class="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700">
+                                    Cancel Flight
+                                </button>
+                            </form>
+                        @endif
                     </td>
                 @endif
             </tr>

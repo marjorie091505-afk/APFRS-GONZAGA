@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Armchair, Plane, Search, Trash2 } from 'lucide-react';
+import { Armchair, Plane, Search, Ban } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -26,19 +26,19 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
     const [query, setQuery] = useState(search);
     const [selectedFlight, setSelectedFlight] = useState<FlightData | null>(null);
     const [viewingSeatsFor, setViewingSeatsFor] = useState<FlightData | null>(null);
-    const [deleting, setDeleting] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
 
     const searchFlights = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         router.get(route('flights.index'), { search: query.trim() }, { preserveState: true, preserveScroll: true, replace: true });
     };
 
-    const deleteFlight = () => {
+    const cancelFlight = () => {
         if (!selectedFlight) return;
-        setDeleting(true);
-        router.delete(route('flights.destroy', selectedFlight.id), {
+        setCancelling(true);
+        router.patch(route('flights.cancel', selectedFlight.id), {}, {
             onFinish: () => {
-                setDeleting(false);
+                setCancelling(false);
                 setSelectedFlight(null);
             },
         });
@@ -141,16 +141,20 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
                                             </TableCell>
                                             {auth.user.is_admin && (
                                                 <TableCell className="text-right">
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => setSelectedFlight(flight)}
-                                                        aria-label={`Delete ${flight.flight_number}`}
-                                                    >
-                                                        <Trash2 className="size-4" aria-hidden="true" />
-                                                        Delete
-                                                    </Button>
+                                                    {flight.cancelled_at ? (
+                                                        <span className="text-destructive text-sm font-medium">Cancelled</span>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => setSelectedFlight(flight)}
+                                                            aria-label={`Cancel ${flight.flight_number}`}
+                                                        >
+                                                            <Ban className="size-4" aria-hidden="true" />
+                                                            Cancel flight
+                                                        </Button>
+                                                    )}
                                                 </TableCell>
                                             )}
                                         </TableRow>
@@ -214,19 +218,19 @@ export default function FlightsIndex({ flights, search }: FlightsPageProps) {
             <Dialog open={selectedFlight !== null} onOpenChange={(open) => !open && setSelectedFlight(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Delete flight?</DialogTitle>
+                        <DialogTitle>Cancel flight?</DialogTitle>
                         <DialogDescription>
-                            {selectedFlight?.flight_number} will be removed only if it has no bookings. Existing reservations are preserved.
+                            {selectedFlight?.flight_number} will be cancelled and all active reservations for it will be cancelled.
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
                         <DialogClose asChild>
-                            <Button variant="outline" disabled={deleting}>
+                            <Button variant="outline" disabled={cancelling}>
                                 Cancel
                             </Button>
                         </DialogClose>
-                        <Button variant="destructive" onClick={deleteFlight} disabled={deleting}>
-                            {deleting ? 'Deleting…' : 'Delete flight'}
+                        <Button variant="destructive" onClick={cancelFlight} disabled={cancelling}>
+                            {cancelling ? 'Cancelling…' : 'Cancel flight'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
+use Illuminate\Support\Facades\DB;
 
 class FlightController extends Controller
 {
@@ -98,5 +99,33 @@ class FlightController extends Controller
 
         return redirect()->route('flights.index')
             ->with('success', 'Flight deleted successfully!');
+    }
+
+    public function cancel(Flight $flight): RedirectResponse
+    {
+        abort_unless($this->authenticatedUser()->is_admin, 403);
+
+        if ($flight->cancelled_at !== null) {
+            return redirect()->route('flights.index')
+                ->with('error', 'This flight has already been cancelled.');
+        }
+
+        if ($flight->departure_time->isPast()) {
+            return redirect()->route('flights.index')
+                ->with('error', 'A departed flight cannot be cancelled.');
+        }
+
+        DB::transaction(function () use ($flight) {
+            $flight->update(['cancelled_at' => now()]);
+            $flight->bookings()
+                ->whereNull('cancelled_at')
+                ->update([
+                    'cancelled_at' => now(),
+                    'cancellation_requested_at' => null,
+                ]);
+        });
+
+        return redirect()->route('flights.index')
+            ->with('success', 'Flight cancelled and existing reservations cancelled.');
     }
 }

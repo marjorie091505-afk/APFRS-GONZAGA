@@ -50,11 +50,6 @@
             @if(auth()->user()->is_admin)
                 <td class="p-3">
                     <div class="flex justify-end gap-2">
-                        <a href="{{ route('bookings.edit', $booking) }}"
-                           class="rounded-md border border-blue-300 px-3 py-1.5 text-sm font-medium text-blue-600 hover:bg-blue-50"
-                           aria-label="Edit booking">
-                            Edit
-                        </a>
                         <form method="POST"
                               action="{{ route('bookings.destroy', $booking) }}"
                               onsubmit="return confirm('Delete this booking?');">

@@ -17,11 +17,13 @@ class Flight extends Model
         'destination_airport_id',
         'departure_time',
         'base_fare',
+        'cancelled_at',
     ];
 
     protected $casts = [
         'base_fare' => 'decimal:2',
         'departure_time' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     public function setOriginAirportIdAttribute(string $value): void

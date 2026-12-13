@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AirlineLayout from '@/layouts/airline-layout';
-import { isNameValid } from '@/lib/name-input';
+import { isNameValid, normalizeNameInput } from '@/lib/name-input';
 import { getSeatFees } from '@/lib/seat-fees';
 import type { FlightData } from '@/types/airline';
 
@@ -24,15 +24,17 @@ const currency = (amount: number) =>
 export default function BookingCreate({ flights, destinationCode, destinationCity }: BookingFormProps) {
     const { data, setData, post, processing, errors } = useForm({
         passport_number: '',
-        full_name: '',
+        first_name: '',
+        last_name: '',
         flight_id: destinationCode && flights[0] ? String(flights[0].id) : '',
         passenger_seat_id: '',
+        payment_method: 'online',
         baggage_kg: '0',
     });
     const selectedFlight = flights.find((flight) => String(flight.id) === data.flight_id);
     const seats = selectedFlight?.available_seats ?? [];
     const selectedSeat = seats.find((seat) => String(seat.id) === data.passenger_seat_id);
-    const baggageFee = Number(data.baggage_kg || 0) * 500;
+    const baggageFee = Math.max(0, Number(data.baggage_kg || 0) - 20) * 500;
     const { classFee, windowFee } = getSeatFees(selectedSeat?.seat_class, selectedSeat?.seat_number);
     const total = Number(selectedFlight?.base_fare ?? 0) + baggageFee + classFee + windowFee;
 
@@ -72,7 +74,7 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                         <Card>
                             <CardHeader>
                                 <CardTitle>Passenger information</CardTitle>
-                                <CardDescription>Passport numbers are saved in uppercase.</CardDescription>
+                                <CardDescription>Names and passport numbers are saved in uppercase. Use letters and spaces only.</CardDescription>
                             </CardHeader>
                             <CardContent className="grid gap-5 sm:grid-cols-2">
                                 <div className="grid gap-2">
@@ -87,16 +89,30 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                     <InputError message={errors.passport_number} />
                                 </div>
                                 <div className="grid gap-2">
-                                    <Label htmlFor="full_name">Full name</Label>
+                                    <Label htmlFor="first_name">First name</Label>
                                     <Input
-                                        id="full_name"
-                                        value={data.full_name}
-                                        onChange={(event) => setData('full_name', event.target.value)}
-                                        aria-invalid={!isNameValid(data.full_name)}
-                                        maxLength={150}
+                                        id="first_name"
+                                        value={data.first_name}
+                                        onChange={(event) => setData('first_name', normalizeNameInput(event.target.value))}
+                                        aria-invalid={!isNameValid(data.first_name)}
+                                        autoCapitalize="characters"
+                                        maxLength={75}
                                         required
                                     />
-                                    <InputError message={errors.full_name ?? (!isNameValid(data.full_name) ? 'Use letters and spaces only.' : undefined)} />
+                                    <InputError message={errors.first_name ?? (!isNameValid(data.first_name) ? 'Use letters and spaces only.' : undefined)} />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="last_name">Last name</Label>
+                                    <Input
+                                        id="last_name"
+                                        value={data.last_name}
+                                        onChange={(event) => setData('last_name', normalizeNameInput(event.target.value))}
+                                        aria-invalid={!isNameValid(data.last_name)}
+                                        autoCapitalize="characters"
+                                        maxLength={75}
+                                        required
+                                    />
+                                    <InputError message={errors.last_name ?? (!isNameValid(data.last_name) ? 'Use letters and spaces only.' : undefined)} />
                                 </div>
                             </CardContent>
                         </Card>
@@ -167,9 +183,18 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                         <Card>
                             <CardHeader>
                                 <CardTitle>Payment summary</CardTitle>
-                                <CardDescription>Total is calculated from the selected flight fare and baggage fee.</CardDescription>
+                                <CardDescription>
+                                    Online payment only. Payment processing is not connected yet.
+                                </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
+                                <div className="grid gap-2 sm:max-w-xs">
+                                    <Label htmlFor="payment_method">Payment method</Label>
+                                    <div id="payment_method" className="rounded-md border bg-muted/40 px-3 py-2 text-sm font-medium">
+                                        Online payment
+                                    </div>
+                                    <InputError message={errors.payment_method} />
+                                </div>
                                 <div className="grid gap-2 sm:max-w-xs">
                                     <Label htmlFor="baggage_kg">Baggage weight (kg)</Label>
                                     <Input
@@ -186,7 +211,9 @@ export default function BookingCreate({ flights, destinationCode, destinationCit
                                             setData('baggage_kg', Number(value) > 99 ? '99' : value);
                                         }}
                                     />
-                                    <p className="text-muted-foreground text-sm">Maximum 99 kg · ₱500 per kilogram</p>
+                                    <p className="text-muted-foreground text-sm">
+                                        First 20 kg included · ₱500 per additional kg · Maximum 99 kg
+                                    </p>
                                     <InputError message={errors.baggage_kg} />
                                 </div>
                                 <div className="flex items-center justify-between text-sm">

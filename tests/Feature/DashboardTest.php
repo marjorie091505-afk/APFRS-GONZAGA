@@ -16,10 +16,46 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_root_redirects_guests_to_login()
+    public function test_root_shows_a_landing_page_to_guests()
     {
         $this->get('/')
-            ->assertRedirect('/login');
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('landing'));
+    }
+
+    public function test_landing_page_shows_upcoming_route_frequency_from_scheduled_flights()
+    {
+        Airport::create([
+            'code' => 'MNL',
+            'name' => 'Manila Airport',
+            'city' => 'Manila',
+            'country' => 'Philippines',
+        ]);
+        Airport::create([
+            'code' => 'CEB',
+            'name' => 'Cebu Airport',
+            'city' => 'Cebu',
+            'country' => 'Philippines',
+        ]);
+
+        foreach (['GA701', 'GA702'] as $flightNumber) {
+            Flight::create([
+                'flight_number' => $flightNumber,
+                'origin_airport_id' => 'MNL',
+                'destination_airport_id' => 'CEB',
+                'departure_time' => now()->addDays(2),
+                'base_fare' => 2500,
+            ]);
+        }
+
+        $this->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('landing')
+                ->where('scheduledRoutes.0.origin', 'Manila')
+                ->where('scheduledRoutes.0.destination', 'Cebu')
+                ->where('scheduledRoutes.0.frequency', 2)
+            );
     }
 
     public function test_root_redirects_authenticated_users_to_the_dashboard()
@@ -111,6 +147,7 @@ class DashboardTest extends TestCase
             'passenger_seat_id' => PassengerSeat::where('seat_number', '1B')->value('id'),
             'baggage_fee' => 500,
             'total_paid' => 3000,
+            'confirmed_at' => now(),
         ]);
 
         $this->actingAs(User::factory()->create(['is_admin' => true]))
@@ -127,6 +164,44 @@ class DashboardTest extends TestCase
                 ->where('recentBookings.0.flight.origin_airport.name', 'Manila Airport')
                 ->where('upcomingFlights.0.destination_airport.name', 'Cebu Airport')
             );
+    }
+
+    public function test_admin_dashboard_revenue_only_includes_confirmed_non_cancelled_bookings(): void
+    {
+        Airport::create(['code' => 'MNL', 'name' => 'Manila Airport', 'city' => 'Manila', 'country' => 'Philippines']);
+        Airport::create(['code' => 'CEB', 'name' => 'Cebu Airport', 'city' => 'Cebu', 'country' => 'Philippines']);
+        $flight = Flight::create([
+            'flight_number' => 'GA905',
+            'origin_airport_id' => 'MNL',
+            'destination_airport_id' => 'CEB',
+            'departure_time' => now()->addDay(),
+            'base_fare' => 2500,
+        ]);
+        $passenger = Passenger::create([
+            'passport_number' => 'P905',
+            'full_name' => 'Revenue Passenger',
+        ]);
+
+        Booking::create([
+            'booking_reference' => 'BK-PENDING5',
+            'passenger_id' => $passenger->id,
+            'flight_id' => $flight->id,
+            'baggage_fee' => 0,
+            'total_paid' => 2500,
+        ]);
+        Booking::create([
+            'booking_reference' => 'BK-CANCEL05',
+            'passenger_id' => $passenger->id,
+            'flight_id' => $flight->id,
+            'baggage_fee' => 0,
+            'total_paid' => 3500,
+            'confirmed_at' => now(),
+            'cancelled_at' => now(),
+        ]);
+
+        $this->actingAs(User::factory()->create(['is_admin' => true]))
+            ->get('/dashboard')
+            ->assertInertia(fn (Assert $page) => $page->where('stats.revenue', 0));
     }
 
     public function test_passenger_dashboard_shows_only_their_upcoming_reservations(): void
